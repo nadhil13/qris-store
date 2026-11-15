@@ -11,6 +11,7 @@ globalThis.requestAnimationFrame = () => {};
 const store = await import('../scripts/core/store.js');
 const inv = await import('../scripts/core/inventory.js');
 const app = await import('../scripts/app.js');
+await app.ensureAdminUI();
 const response = body => ({ ok: true, status: 200, json: async () => ({ ok: true, ...body }) });
 const product = app.PRODUCTS[0];
 const owned = id => ({ id, inventory: true, invoice: 'TEST', status: 'awaiting_payment', updatedAt: 1, createdAt: Date.now(), expiresAt: Date.now()+600000, customer: { name: 'Buyer', phone: '08123456789' }, items: [{ productId: product.id, name: product.name, qty: 1, unitPrice: product.price }], totals: { total: product.price, subtotal: product.price }, payment: { method: 'qris', payload: store.DEMO_STATIC_QRIS }, shipping: { id: 'digital' } });

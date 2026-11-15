@@ -70,7 +70,7 @@ end
 return changed
 `;
 
-class OrderStorageError extends Error {}
+class OrderStorageError extends Error { }
 
 function getKVClient() {
   if (process.env.KV_REST_API_URL && process.env.KV_REST_API_TOKEN) {

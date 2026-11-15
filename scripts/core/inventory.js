@@ -52,9 +52,20 @@ async function request(action, { body, query = {}, admin = false } = {}) {
   if (globalThis.window?.location?.protocol === 'file:') throw Error('Reservasi tidak didukung pada demo file. Gunakan server HTTP.');
   if (admin && !hasInventoryAdminToken()) throw Error('Token admin backend diperlukan. Masuk melalui formulir admin.');
   const sessionVersion = getAdminSessionVersion();
+  const bootStock = action === 'stock' && !body && !admin && Object.keys(query).length === 0
+    ? globalThis.window?.__atelierBoot?.stockPromise
+    : null;
+  if (bootStock) {
+    delete globalThis.window.__atelierBoot.stockPromise;
+    const bootResult = await bootStock.catch(() => null);
+    if (bootResult && bootResult.ok === true && bootResult.stock) {
+      if (!setInventoryStock(bootResult.stock)) throw Error('Respons stok tidak valid atau sudah usang. Muat ulang stok.');
+      return bootResult;
+    }
+  }
   const url = body ? '/api/inventory' : `/api/inventory?${new URLSearchParams({ action, ...query })}`;
   const response = await fetch(url, {
-    method: body ? 'POST' : 'GET', cache: 'no-store',
+    method: body ? 'POST' : 'GET', cache: admin || body ? 'no-store' : 'reload',
     headers: { ...(body ? { 'Content-Type': 'application/json' } : {}), ...(admin ? inventoryAdminHeaders() : {}) },
     ...(body ? { body: JSON.stringify(body) } : {}), signal: AbortSignal.timeout(8000)
   });

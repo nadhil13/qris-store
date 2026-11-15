@@ -5,20 +5,22 @@ const appSource = fs.readFileSync(new URL('../scripts/app.js', import.meta.url),
 const htmlSource = fs.readFileSync(new URL('../index.html', import.meta.url), 'utf8');
 
 const app = fs.readFileSync(new URL('../scripts/app.js', import.meta.url), 'utf8');
+const admin = fs.readFileSync(new URL('../scripts/admin-ui.js', import.meta.url), 'utf8');
+const clientBundle = `${app}\n${admin}`;
 const html = fs.readFileSync(new URL('../index.html', import.meta.url), 'utf8');
 
 assert.match(app, /export const PRODUCTS = \[/);
-assert.match(app, /isAvailable/);
+assert.match(clientBundle, /isAvailable/);
 assert.match(app, /STORAGE_KEY_CUSTOM_PRODUCTS/);
 assert.match(app, /BroadcastChannel/);
-assert.match(app, /saveAdminStorefrontSetting/);
-assert.match(app, /openProductEditForm/);
+assert.match(clientBundle, /saveAdminStorefrontSetting/);
+assert.match(clientBundle, /openProductEditForm/);
 assert.match(html, /admin-storefront-whatsapp/);
 assert.match(html, /admin-product-submit-label/);
 assert.match(html, /checkoutViaWhatsApp/);
 
 assert.match(appSource, /syncOrdersWithCloud\(\)/, 'app must pull cloud orders');
-assert.match(appSource, /data-action="admin-cancel-order"|adminCancelOrder/, 'admin table must expose cancellation');
+assert.match(clientBundle, /data-action="admin-cancel-order"|adminCancelOrder/, 'admin table must expose cancellation');
 assert.doesNotMatch(htmlSource, /id="merchant-config-modal-backdrop"/, 'legacy QRIS modal must be removed');
 
 const productShape = {

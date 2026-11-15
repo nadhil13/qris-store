@@ -59,9 +59,9 @@ test('P1 #2: index.html has valid admin product form close button markup and no 
   assert.doesNotMatch(html, /<\/div>\s+aria-label="Tutup formulir produk"/);
   assert.match(
     html,
-    /<button[^>]*onclick="window\.toggleAddProductForm\(false\)"[^>]*aria-label="Tutup formulir produk"[^>]*>/
+    /<button[^>]*data-action="toggleAddProductForm"[^>]*data-arg="false"[^>]*aria-label="Tutup formulir produk"[^>]*>/
   );
-  const btnTag = html.match(/<button[^>]*onclick="window\.toggleAddProductForm\(false\)"[^>]*>/)?.[0] || '';
+  const btnTag = html.match(/<button[^>]*data-action="toggleAddProductForm"[^>]*data-arg="false"[^>]*>/)?.[0] || '';
   assert.match(btnTag, /min-width:\s*44px/);
   assert.match(btnTag, /min-height:\s*44px/);
 });
@@ -75,7 +75,7 @@ test('P1 #4 (client): syncOrdersWithCloud skips unauthenticated polling and send
   };
   globalThis.window = {
     location: { protocol: 'https:' },
-    addEventListener() {}
+    addEventListener() { }
   };
   const auth = await import('../scripts/core/auth.js');
   const store = await import('../scripts/core/store.js');
@@ -117,7 +117,7 @@ test('P1 #4 (backend preview): api/orders.js fails closed in preview even when K
       setHeader(k, v) { this.headers[k] = v; },
       status(c) { this.statusCode = c; return this; },
       json(b) { this.body = b; return this; },
-      end() {}
+      end() { }
     };
     await ordersHandler({ method: 'GET', headers: {} }, res);
     assert.equal(res.statusCode, 503);
@@ -144,7 +144,7 @@ test('P0 #2 & P1 #4 (local server): node server.js without KV supports checkout 
     req.url = url;
     req.method = method;
     req.headers = { ...headers };
-    req.resume = () => {};
+    req.resume = () => { };
 
     const raw = body !== undefined ? JSON.stringify(body) : '';
     if (raw) req.headers['content-length'] = String(Buffer.byteLength(raw));
@@ -363,10 +363,10 @@ test('P2 #1-#4 runtime behaviors: admin modal, tracker states, countdown sync, m
     setAttribute(k, v) { this.attrs[k] = String(v); },
     getAttribute(k) { return this.attrs[k] ?? null; },
     removeAttribute(k) { delete this.attrs[k]; },
-    addEventListener() {},
-    removeEventListener() {},
-    scrollIntoView() {},
-    focus() {},
+    addEventListener() { },
+    removeEventListener() { },
+    scrollIntoView() { },
+    focus() { },
     matches: (sel) => sel === '[role="dialog"]',
     contains: () => false,
     querySelector: () => null,
@@ -386,11 +386,11 @@ test('P2 #1-#4 runtime behaviors: admin modal, tracker states, countdown sync, m
     return elements.get(id);
   };
 
-  const mockBody = { children: [], style: {}, querySelector: () => null, querySelectorAll: () => [], classList: { add() {}, remove() {} } };
+  const mockBody = { children: [], style: {}, querySelector: () => null, querySelectorAll: () => [], classList: { add() { }, remove() { } } };
   globalThis.document = {
     body: mockBody,
-    addEventListener() {},
-    removeEventListener() {},
+    addEventListener() { },
+    removeEventListener() { },
     getElementById: getEl,
     querySelector: () => null,
     querySelectorAll: (sel) => {
@@ -417,16 +417,17 @@ test('P2 #1-#4 runtime behaviors: admin modal, tracker states, countdown sync, m
     document: globalThis.document,
     localStorage: globalThis.localStorage,
     location: { protocol: 'https:', search: '', hash: '' },
-    addEventListener() {},
-    removeEventListener() {}
+    addEventListener() { },
+    removeEventListener() { }
   };
-  globalThis.requestAnimationFrame = () => {};
+  globalThis.requestAnimationFrame = () => { };
 
   try {
     const auth = await import('../scripts/core/auth.js');
     const store = await import('../scripts/core/store.js');
     const inventory = await import('../scripts/core/inventory.js');
     const app = await import('../scripts/app.js');
+    await app.ensureAdminUI();
 
     // P2 #1: admin login modal starts clean with hidden error box
     app.openAdminLoginModal();
@@ -528,13 +529,14 @@ test('P2 #1-#4 runtime behaviors: admin modal, tracker states, countdown sync, m
 });
 
 test('Section B & C: visual craft, non-blocking fonts, copy honesty, comment hygiene & card/admin DOM', async () => {
-  const [cssSource, designSource, htmlSource, manifestSource, serverSource, appSource] = await Promise.all([
+  const [cssSource, designSource, htmlSource, manifestSource, serverSource, appSource, bootstrapSource] = await Promise.all([
     read('styles/main.css'),
     read('DESIGN.md'),
     read('index.html'),
     read('manifest.json'),
     read('server.js'),
-    read('scripts/app.js')
+    read('scripts/app.js'),
+    read('scripts/bootstrap.js')
   ]);
 
   // B.1 Glassmorphism dose cap: at most 1 blur declaration (.site-header only)
@@ -579,9 +581,11 @@ test('Section B & C: visual craft, non-blocking fonts, copy honesty, comment hyg
   assert.doesNotMatch(cssSource, /\(R-32, R-39, Impeccable\)/);
   assert.doesNotMatch(serverSource, /={10,}/);
 
-  // C.3 Non-blocking Google Fonts & offline system fallbacks mirrored in DESIGN.md
+  // C.3 Non-blocking Google Fonts (CSP-clean via bootstrap.js) & offline system fallbacks mirrored in DESIGN.md
   assert.doesNotMatch(cssSource, /@import\s+url\(['"]https:\/\/fonts\.googleapis\.com/);
-  assert.match(htmlSource, /fonts\.googleapis\.com\/css2[\s\S]{0,300}media="print"[^>]*onload="this\.media='all'"/);
+  assert.match(htmlSource, /id="google-fonts-css"[^>]*fonts\.googleapis\.com\/css2[\s\S]{0,300}media="print"/);
+  assert.doesNotMatch(htmlSource, /onload=/);
+  assert.match(bootstrapSource, /google-fonts-css[\s\S]*fontsLink\.media\s*=\s*'all'/);
   assert.match(cssSource, /--font-sans:[^;]*Segoe UI/);
   assert.match(cssSource, /--font-mono:[^;]*ui-monospace[^;]*Consolas/);
   assert.equal(
@@ -616,10 +620,10 @@ test('Section B & C: visual craft, non-blocking fonts, copy honesty, comment hyg
     setAttribute(k, v) { this.attrs[k] = String(v); },
     getAttribute(k) { return this.attrs[k] ?? null; },
     removeAttribute(k) { delete this.attrs[k]; },
-    addEventListener() {},
-    removeEventListener() {},
-    scrollIntoView() {},
-    focus() {},
+    addEventListener() { },
+    removeEventListener() { },
+    scrollIntoView() { },
+    focus() { },
     matches: () => false,
     contains: () => false,
     querySelector: () => null,
@@ -639,10 +643,10 @@ test('Section B & C: visual craft, non-blocking fonts, copy honesty, comment hyg
     return elements.get(id);
   };
   globalThis.document = {
-    body: { children: [], style: {}, querySelector: () => null, querySelectorAll: () => [], classList: { add() {}, remove() {} } },
+    body: { children: [], style: {}, querySelector: () => null, querySelectorAll: () => [], classList: { add() { }, remove() { } } },
     activeElement: null,
-    addEventListener() {},
-    removeEventListener() {},
+    addEventListener() { },
+    removeEventListener() { },
     getElementById: getEl,
     querySelector: () => null,
     querySelectorAll: () => []
@@ -657,14 +661,15 @@ test('Section B & C: visual craft, non-blocking fonts, copy honesty, comment hyg
     document: globalThis.document,
     localStorage: globalThis.localStorage,
     location: { protocol: 'https:', search: '', hash: '' },
-    addEventListener() {},
-    removeEventListener() {}
+    addEventListener() { },
+    removeEventListener() { }
   };
-  globalThis.requestAnimationFrame = () => {};
+  globalThis.requestAnimationFrame = () => { };
 
   try {
     const store = await import('../scripts/core/store.js');
     const app = await import(`../scripts/app.js?bc=${Date.now()}`);
+    await app.ensureAdminUI();
 
     // B.3 Card layout keeps category/tag out of .card-media into .card-meta-row
     app.renderCatalog();
@@ -746,18 +751,18 @@ test('Footer redesign: semantic dark editorial grid, collapsible #privasi, 44px 
   assert.match(htmlSource, /<a href="#katalog" class="footer-link">/);
   assert.match(htmlSource, /<a href="#filosofi" class="footer-link">/);
   assert.match(htmlSource, /<a href="#pembayaran-info" class="footer-link">/);
-  assert.match(htmlSource, /<button type="button" class="footer-link footer-action" onclick="window\.openCartDrawer\(\)">/);
-  assert.match(htmlSource, /<button type="button" class="footer-link footer-action" onclick="window\.openOrderTrackerModal\(\)">/);
+  assert.match(htmlSource, /<button type="button" class="footer-link footer-action" data-action="openCartDrawer">/);
+  assert.match(htmlSource, /<button type="button" class="footer-link footer-action" data-action="openOrderTrackerModal">/);
   assert.match(htmlSource, /id="footer-whatsapp-link"[^>]*data-store-whatsapp/);
   assert.match(
     htmlSource,
-    /<button type="button" class="footer-meta-btn" id="footer-privacy-trigger" aria-expanded="false" aria-controls="privasi" onclick="window\.toggleFooterPrivacy\(\)">/
+    /<button type="button" class="footer-meta-btn" id="footer-privacy-trigger" aria-expanded="false" aria-controls="privasi" data-action="toggleFooterPrivacy">/
   );
   assert.match(
     htmlSource,
     /<section class="footer-privacy-panel" id="privasi" aria-labelledby="privasi-title" tabindex="-1" hidden>/
   );
-  assert.match(htmlSource, /onclick="window\.closeCartDrawer\(\);\s*window\.toggleFooterPrivacy\?\.\(true\)"/);
+  assert.match(htmlSource, /data-action="open-privacy-from-cart"/);
   assert.match(htmlSource, /<a href="\?admin=1" class="footer-staff-link">Akses penjual<\/a>/);
 
   // CSS editorial dark contrast, touch targets, and mobile safe-area clearance
@@ -797,8 +802,8 @@ test('Footer redesign: semantic dark editorial grid, collapsible #privasi, 44px 
     setAttribute(k, v) { this.attrs[k] = String(v); },
     getAttribute(k) { return this.attrs[k] ?? null; },
     removeAttribute(k) { delete this.attrs[k]; },
-    addEventListener() {},
-    removeEventListener() {},
+    addEventListener() { },
+    removeEventListener() { },
     scrollIntoView() { scrolledId = id; },
     focus() { focusedId = id; },
     matches: () => false,
@@ -822,10 +827,10 @@ test('Footer redesign: semantic dark editorial grid, collapsible #privasi, 44px 
 
   const footerWaLink = getEl('footer-whatsapp-link');
   globalThis.document = {
-    body: { children: [], style: {}, querySelector: () => null, querySelectorAll: () => [], classList: { add() {}, remove() {} } },
+    body: { children: [], style: {}, querySelector: () => null, querySelectorAll: () => [], classList: { add() { }, remove() { } } },
     activeElement: null,
-    addEventListener() {},
-    removeEventListener() {},
+    addEventListener() { },
+    removeEventListener() { },
     getElementById: getEl,
     querySelector: () => null,
     querySelectorAll: (sel) => (sel === '[data-store-whatsapp]' ? [footerWaLink] : [])
@@ -840,10 +845,10 @@ test('Footer redesign: semantic dark editorial grid, collapsible #privasi, 44px 
     document: globalThis.document,
     localStorage: globalThis.localStorage,
     location: { protocol: 'https:', search: '', hash: '' },
-    addEventListener() {},
-    removeEventListener() {}
+    addEventListener() { },
+    removeEventListener() { }
   };
-  globalThis.requestAnimationFrame = () => {};
+  globalThis.requestAnimationFrame = () => { };
 
   try {
     const store = await import('../scripts/core/store.js');

@@ -36,12 +36,12 @@ function setupMockDom() {
       children: [],
       set innerHTML(val) { this._html = String(val); },
       get innerHTML() { return this._html; },
-      addEventListener: () => {},
-      removeEventListener: () => {},
+      addEventListener: () => { },
+      removeEventListener: () => { },
       setAttribute: (k, v) => attrs.set(k, String(v)),
       getAttribute: (k) => (attrs.has(k) ? attrs.get(k) : null),
       removeAttribute: (k) => attrs.delete(k),
-      focus: () => {},
+      focus: () => { },
       closest: () => null,
       matches: (sel) => sel === '[role="dialog"]',
       contains: () => false,
@@ -77,8 +77,8 @@ function setupMockDom() {
     readyState: 'loading',
     visibilityState: 'visible',
     activeElement: null,
-    addEventListener: () => {},
-    removeEventListener: () => {},
+    addEventListener: () => { },
+    removeEventListener: () => { },
     createElement: (tag) => makeEl(tag),
     getElementById: (id) => {
       if (!domMap.has(id)) {
@@ -104,8 +104,8 @@ function setupMockDom() {
   globalThis.window = {
     document: doc,
     localStorage: storage,
-    addEventListener: () => {},
-    removeEventListener: () => {},
+    addEventListener: () => { },
+    removeEventListener: () => { },
     location: { href: 'https://qris-store.vercel.app/', origin: 'https://qris-store.vercel.app', search: '' }
   };
   globalThis.requestAnimationFrame = (cb) => cb();
@@ -201,6 +201,7 @@ test('Section B #4: Admin AOV divides by settled orders, single empty state avoi
     import('../scripts/core/store.js'),
     import('../scripts/core/inventory.js')
   ]);
+  await app.ensureAdminUI();
 
   inv.setInventoryAdminToken('secret-token');
   app.state.adminAuthenticated = true;
@@ -276,7 +277,7 @@ test('Section B #4: Admin AOV divides by settled orders, single empty state avoi
   await new Promise((r) => setTimeout(r, 20));
   const errBanner = document.getElementById('admin-orders-error-banner');
   assert.equal(errBanner.hidden, false, 'Order sync failure must show visible error banner');
-  assert.match(errBanner.innerHTML, /retryAdminOrdersSync\(\)/);
+  assert.match(errBanner.innerHTML, /data-action="retryAdminOrdersSync"/);
 
   setFetch(async (url) => {
     if (String(url).includes('action=list')) {

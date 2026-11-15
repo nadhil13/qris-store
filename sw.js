@@ -1,9 +1,15 @@
-const CACHE_NAME = 'atelier-nusantara-cache-v31';
+const CACHE_NAME = 'atelier-nusantara-cache-v32';
 const ASSETS_TO_CACHE = [
   './',
   './index.html',
+  './styles/main.min.css',
   './styles/main.css',
+  './scripts/bootstrap.min.js',
+  './scripts/bootstrap.js',
+  './scripts/app.min.js',
   './scripts/app.js',
+  './scripts/admin-ui.min.js',
+  './scripts/admin-ui.js',
   './scripts/qris.js',
   './scripts/core/catalog.js',
   './scripts/core/dialogs.js',
@@ -16,7 +22,6 @@ const ASSETS_TO_CACHE = [
   './scripts/core/format.js',
   './scripts/vendor/gsap.min.js',
   './scripts/vendor/ScrollTrigger.min.js',
-  './scripts/vendor/qrcode.min.js',
   './scripts/vendor/qrcode.esm.js',
   './assets/notification-icon.svg',
   './manifest.json'
@@ -48,6 +53,7 @@ self.addEventListener('fetch', (event) => {
   if (event.request.method !== 'GET') return;
 
   const url = new URL(event.request.url);
+  if (self.location?.origin && url.origin !== self.location.origin) return;
 
   // 1. NEVER cache API requests
   if (url.pathname.startsWith('/api/')) {

@@ -567,7 +567,7 @@ a {
   gap: 18px;
 }
 
-.story-metrics > div {
+.story-metrics>div {
   padding: 16px 0 0;
   border: 0;
   border-top: 1px solid rgba(29, 23, 19, 0.16);
@@ -1181,9 +1181,17 @@ a {
   line-height: 1.4;
 }
 
-.badge-qris span { color: var(--accent-qris); }
-.badge-gopay span { color: #006680; }
-.badge-va span { color: #003399; }
+.badge-qris span {
+  color: var(--accent-qris);
+}
+
+.badge-gopay span {
+  color: #006680;
+}
+
+.badge-va span {
+  color: #003399;
+}
 
 .final-cta {
   padding: clamp(20px, 3.5vw, 36px) 0 clamp(60px, 8vw, 96px);
@@ -1430,8 +1438,7 @@ a {
   align-items: center;
   gap: 8px;
   overflow-x: auto;
-  scrollbar-width: thin;
-  scrollbar-color: var(--accent-terracotta) transparent;
+  scrollbar-width: none;
   padding-bottom: 8px;
 }
 
@@ -1481,10 +1488,11 @@ a {
 
 .tab-count {
   font-size: 0.72rem;
-  opacity: 0.8;
+  opacity: 1;
   padding: 1px 6px;
   border-radius: 10px;
-  background: rgba(255, 255, 255, 0.2);
+  background: rgba(16, 28, 20, 0.28);
+  color: #ffffff;
 }
 
 .tab-btn:not(.active) .tab-count {
@@ -1534,20 +1542,49 @@ a {
 }
 
 .app-dialog {
-    width: min(32rem, calc(100% - 2rem));
-    max-height: calc(100dvh - 2rem);
-    overflow: auto;
-    padding: 24px;
-    background: var(--bg-primary, #fff);
-    color: var(--ink-primary);
-    border-radius: 12px;
-  }
-  .app-dialog p { white-space: pre-wrap; overflow-wrap: anywhere; margin-block: 16px; }
-  .app-dialog textarea { width: 100%; box-sizing: border-box; font: inherit; }
-  .app-dialog-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 12px; margin-top: 20px; }
-  .app-dialog button, #admin-qris-dropzone button { min-height: 44px; }
-  .app-dialog :focus-visible { outline: 3px solid var(--brand-forest); outline-offset: 3px; }
-  [hidden] { display: none !important; }
+  width: min(32rem, calc(100% - 2rem));
+  max-height: calc(100dvh - 2rem);
+  overflow: auto;
+  padding: 24px;
+  background: var(--bg-primary, #fff);
+  color: var(--ink-primary);
+  border-radius: 12px;
+}
+
+.app-dialog p {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  margin-block: 16px;
+}
+
+.app-dialog textarea {
+  width: 100%;
+  box-sizing: border-box;
+  font: inherit;
+}
+
+.app-dialog-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 12px;
+  margin-top: 20px;
+}
+
+.app-dialog button,
+#admin-qris-dropzone button {
+  min-height: 44px;
+}
+
+.app-dialog :focus-visible {
+  outline: 3px solid var(--brand-forest);
+  outline-offset: 3px;
+}
+
+[hidden] {
+  display: none !important;
+}
+
 .search-clear {
   min-width: 44px;
   min-height: 44px;
@@ -2951,7 +2988,7 @@ a {
     gap: 8px;
   }
 
-  .nav-inner > nav {
+  .nav-inner>nav {
     display: none;
   }
 
@@ -3007,8 +3044,16 @@ a {
   }
 
   .cart-button span:first-of-type {
-    display: none;
-    /* Icon + badge only on mobile header */
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+    border: 0;
+    /* Icon + badge visually on mobile header while keeping "Keranjang" in accessible name */
   }
 
   /* Hero Section Mobile Reflow */
@@ -3730,12 +3775,13 @@ a {
 }
 
 @media (min-width: 769px) {
+
   .admin-orders-table td[data-label="No. Invoice"],
   .admin-orders-table td[data-label="No. Invoice"] strong {
     white-space: nowrap;
   }
 
-  .admin-orders-table td[data-label="No. Invoice"] > div {
+  .admin-orders-table td[data-label="No. Invoice"]>div {
     flex-wrap: nowrap !important;
   }
 }
@@ -3801,6 +3847,7 @@ a {
 }
 
 @media screen {
+
   .payment-modal,
   .quick-view-modal,
   .receipt-card,
@@ -3828,7 +3875,7 @@ a {
     gap: 12px;
   }
 
-  .modal-header > :first-child {
+  .modal-header> :first-child {
     min-width: 0;
     overflow-wrap: anywhere;
   }
@@ -4571,7 +4618,7 @@ a {
   flex-direction: column;
 }
 
-.admin-workspace-main > .admin-body {
+.admin-workspace-main>.admin-body {
   min-width: 0;
   min-height: 0;
   flex: 1;
@@ -4580,16 +4627,16 @@ a {
   padding-bottom: calc(30px + env(safe-area-inset-bottom, 0px));
 }
 
-.admin-body > * {
+.admin-body>* {
   flex-shrink: 0;
   min-width: 0;
 }
 
-.admin-workspace-shell .modal-header > :first-child {
+.admin-workspace-shell .modal-header> :first-child {
   flex: 1 1 240px;
 }
 
-.admin-workspace-shell .modal-header > div:nth-child(2) {
+.admin-workspace-shell .modal-header>div:nth-child(2) {
   flex: 1 1 200px;
   min-width: 0;
   overflow-wrap: anywhere;
@@ -4598,8 +4645,8 @@ a {
 .admin-section-view,
 .admin-tab-view,
 .admin-table-container,
-.admin-section-heading > *,
-.admin-settings-card > * {
+.admin-section-heading>*,
+.admin-settings-card>* {
   min-width: 0;
   max-width: 100%;
 }
@@ -4748,6 +4795,7 @@ a {
 }
 
 @media (min-width: 769px) and (max-width: 1024px) {
+
   .admin-settings-grid,
   .admin-overview-grid {
     grid-template-columns: 1fr;
@@ -4806,7 +4854,7 @@ a {
     white-space: nowrap;
   }
 
-  .admin-workspace-main > .admin-body {
+  .admin-workspace-main>.admin-body {
     padding: 22px 16px 30px;
   }
 
@@ -5033,7 +5081,7 @@ a {
     font-size: clamp(2.6rem, 12vw, 4rem);
   }
 
-  .hero-actions > * {
+  .hero-actions>* {
     min-height: 44px;
   }
 
@@ -5056,7 +5104,7 @@ a {
     overflow-wrap: anywhere;
   }
 
-  .order-tracker-dock > .tracker-dock-copy {
+  .order-tracker-dock>.tracker-dock-copy {
     min-width: 0;
   }
 
@@ -5084,7 +5132,7 @@ a {
     width: 100%;
   }
 
-  .cta-actions > * {
+  .cta-actions>* {
     flex: 1 1 180px;
     justify-content: center;
   }
@@ -5131,12 +5179,12 @@ a {
     align-items: start;
   }
 
-  .admin-workspace-shell .modal-header > .drawer-close {
+  .admin-workspace-shell .modal-header>.drawer-close {
     grid-column: 2;
     grid-row: 1;
   }
 
-  .admin-workspace-shell .modal-header > div:nth-child(2) {
+  .admin-workspace-shell .modal-header>div:nth-child(2) {
     grid-column: 1 / -1;
     justify-content: flex-start !important;
   }
@@ -5566,6 +5614,7 @@ body.gsap-motion-active .ritual-badge {
 }
 
 @media (prefers-reduced-motion: reduce) {
+
   .scroll-progress-track,
   .ritual-qr-scanline,
   .hero-field-canvas,

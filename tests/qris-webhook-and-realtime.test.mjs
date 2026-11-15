@@ -293,6 +293,7 @@ test('checkout customer validation prevents 400 POST, .sr-only hides voucher lab
   };
   try {
     const app = await import(`../scripts/app.js?ui=${Date.now()}`);
+    await app.ensureAdminUI();
     const auth = await import('../scripts/core/auth.js');
 
     app.addToCart(app.PRODUCTS[0].id, app.PRODUCTS[0].variants?.[0]?.label || '');
@@ -392,22 +393,43 @@ test('checkout customer validation prevents 400 POST, .sr-only hides voucher lab
   }
 });
 
-test('Cache-busting config: vercel.json disables stale HTML/JS/CSS/SW caching and index.html auto-reloads on SW update', async () => {
-  const [vercelRaw, html, sw] = await Promise.all([
+test('Cache-busting & BFCache/CSP config: vercel.json enforces strict CSP + revalidation and bootstrap auto-reloads on SW update', async () => {
+  const [vercelRaw, html, sw, bootstrap] = await Promise.all([
     read('vercel.json'),
     read('index.html'),
-    read('sw.js')
+    read('sw.js'),
+    read('scripts/bootstrap.js')
   ]);
   const vercel = JSON.parse(vercelRaw);
 
   const rules = new Map((vercel.headers || []).map((h) => [h.source, h.headers || []]));
+  const apiCc = rules.get('/api/(.*)')?.find((x) => x.key === 'Cache-Control')?.value || '';
+  assert.match(apiCc, /no-store/, '/api/(.*) must remain no-store');
+
   for (const source of ['/', '/index.html', '/sw.js', '/scripts/(.*)', '/styles/(.*)']) {
     const cc = rules.get(source)?.find((x) => x.key === 'Cache-Control')?.value || '';
-    assert.match(cc, /no-store/, `${source} must disable stale edge/browser caching`);
+    const cdnCc = rules.get(source)?.find((x) => x.key === 'CDN-Cache-Control')?.value || '';
+    assert.match(cc, /no-cache/, `${source} must revalidate cleanly`);
+    assert.match(cc, /must-revalidate/, `${source} must use must-revalidate`);
+    assert.doesNotMatch(cc, /no-store/, `${source} must omit browser no-store so BFCache activates`);
+    assert.match(cdnCc, /no-store/, `${source} must bypass stale CDN HTML/JS/CSS cache`);
   }
-  assert.match(html, /styles\/main\.css\?v=20261114-v31/);
-  assert.match(html, /scripts\/app\.js\?v=20261114-v31/);
-  assert.match(html, /controllerchange/);
-  assert.match(sw, /atelier-nusantara-cache-v31/);
+
+  for (const docSource of ['/', '/index.html']) {
+    const hdr = Object.fromEntries((rules.get(docSource) || []).map((h) => [h.key, h.value]));
+    assert.match(hdr['Content-Security-Policy'] || '', /script-src 'self'/);
+    assert.match(hdr['Content-Security-Policy'] || '', /frame-ancestors 'none'/);
+    assert.match(hdr['Strict-Transport-Security'] || '', /max-age=63072000/);
+    assert.equal(hdr['X-Frame-Options'], 'DENY');
+    assert.equal(hdr['X-Content-Type-Options'], 'nosniff');
+    assert.equal(hdr['Cross-Origin-Opener-Policy'], 'same-origin');
+  }
+
+  assert.match(html, /styles\/main\.min\.css\?v=20261116-v32/);
+  assert.match(html, /scripts\/bootstrap\.min\.js\?v=20261116-v32/);
+  assert.match(html, /scripts\/app\.min\.js\?v=20261116-v32/);
+  assert.match(bootstrap, /controllerchange/);
+  assert.match(sw, /atelier-nusantara-cache-v32/);
+  assert.match(sw, /url\.origin !== self\.location\.origin/);
 });
 

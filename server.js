@@ -177,11 +177,20 @@ export async function handleRequest(req, res) {
     if (safePath) {
       const ext = path.extname(safePath).toLowerCase();
       const mime = MIME_TYPES[ext] || 'application/octet-stream';
-      res.writeHead(200, {
+      const headers = {
         'Content-Type': mime,
-        'Cache-Control': 'no-cache, no-store, must-revalidate',
-        'Access-Control-Allow-Origin': '*'
-      });
+        'Cache-Control': 'no-cache, must-revalidate',
+        'X-Content-Type-Options': 'nosniff',
+        'Referrer-Policy': 'strict-origin-when-cross-origin',
+        'Cross-Origin-Resource-Policy': 'same-origin'
+      };
+      if (ext === '.html') {
+        headers['Content-Security-Policy'] = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob: https:; connect-src 'self'; object-src 'none'; frame-src 'none'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'";
+        headers['X-Frame-Options'] = 'DENY';
+        headers['Cross-Origin-Opener-Policy'] = 'same-origin';
+        headers['Permissions-Policy'] = 'camera=(), microphone=(), geolocation=()';
+      }
+      res.writeHead(200, headers);
       fs.createReadStream(safePath).pipe(res);
     } else {
       notFound(res);

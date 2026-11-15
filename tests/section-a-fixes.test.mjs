@@ -88,7 +88,7 @@ test('A2: settings.js enforces auth on local/preview without KV and validates ca
         setHeader(k, v) { this.headers[k] = v; },
         status(c) { this.statusCode = c; return this; },
         json(b) { this.body = b; return this; },
-        end() {}
+        end() { }
       };
       await settingsHandler({ method, body, headers }, res);
       return res;
@@ -189,10 +189,10 @@ test('A11 backend/PWA: server.js uppercase asset ext, vercel.json asset headers,
     headers: {},
     setHeader(k, v) { this.headers[k] = v; },
     writeHead(code, h) { this.statusCode = code; Object.assign(this.headers, h); },
-    end() {}
+    end() { }
   };
   await new Promise((resolve) => {
-    const done = { statusCode: 0, setHeader() {}, writeHead(c) { this.statusCode = c; }, end() { resolve(this); } };
+    const done = { statusCode: 0, setHeader() { }, writeHead(c) { this.statusCode = c; }, end() { resolve(this); } };
     // Even if notification-icon.SVG hits Win32 case-insensitive fs or notFound, verify publicPath allows uppercase ext
     handleRequest(req, done);
   });
@@ -207,7 +207,7 @@ test('A4/A7 core: watchOrder stops on CANCELLED/EXPIRED, stock dedupes equal sna
     setItem: (k, v) => storage.set(k, String(v)),
     removeItem: (k) => storage.delete(k)
   };
-  globalThis.window = { location: { protocol: 'https:' }, addEventListener() {}, removeEventListener() {} };
+  globalThis.window = { location: { protocol: 'https:' }, addEventListener() { }, removeEventListener() { } };
 
   const store = await import('../scripts/core/store.js');
   const inventory = await import('../scripts/core/inventory.js');
@@ -291,9 +291,9 @@ test('A3/A4/A5/A6/A7/A8/A9/A11 app integration: form validation, HTTP checkout g
     id: 'body',
     children: [],
     style: {},
-    classList: { add() {}, remove() {}, toggle() {}, contains() { return false; } },
-    appendChild() {},
-    removeChild() {}
+    classList: { add() { }, remove() { }, toggle() { }, contains() { return false; } },
+    appendChild() { },
+    removeChild() { }
   };
 
   const makeEl = (id) => ({
@@ -326,14 +326,14 @@ test('A3/A4/A5/A6/A7/A8/A9/A11 app integration: form validation, HTTP checkout g
     setAttribute(k, v) { this.attributes.set(k, String(v)); },
     getAttribute(k) { return this.attributes.get(k) ?? null; },
     removeAttribute(k) { this.attributes.delete(k); },
-    focus() {},
+    focus() { },
     matches() { return true; },
     closest() { return null; },
     contains() { return false; },
     querySelector() { return null; },
     querySelectorAll() { return []; },
-    addEventListener() {},
-    removeEventListener() {}
+    addEventListener() { },
+    removeEventListener() { }
   });
   const getEl = (id) => {
     if (!elements.has(id)) {
@@ -365,7 +365,7 @@ test('A3/A4/A5/A6/A7/A8/A9/A11 app integration: form validation, HTTP checkout g
       if (!docHandlers.has(type)) docHandlers.set(type, []);
       docHandlers.get(type).push(fn);
     },
-    removeEventListener() {},
+    removeEventListener() { },
     getElementById: getEl,
     querySelector() { return getEl('polling-indicator'); },
     querySelectorAll() { return []; }
@@ -374,14 +374,15 @@ test('A3/A4/A5/A6/A7/A8/A9/A11 app integration: form validation, HTTP checkout g
     document: globalThis.document,
     localStorage: globalThis.localStorage,
     location: { protocol: 'https:', search: '', hash: '', origin: 'https://store.example' },
-    addEventListener() {},
-    removeEventListener() {},
+    addEventListener() { },
+    removeEventListener() { },
     open() { return null; }
   };
-  globalThis.requestAnimationFrame = () => {};
+  globalThis.requestAnimationFrame = () => { };
 
   const store = await import('../scripts/core/store.js');
   const app = await import('../scripts/app.js');
+  await app.ensureAdminUI();
 
   try {
     app.initEventBindings();

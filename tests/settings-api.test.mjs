@@ -34,7 +34,7 @@ async function request(method, body, headers = {}) {
     setHeader(name, value) { this.headers[name] = value; },
     status(code) { this.statusCode = code; return this; },
     json(payload) { this.body = payload; return this; },
-    end() {}
+    end() { }
   };
   await handler({ method, body, headers }, response);
   return response;

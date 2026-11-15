@@ -305,6 +305,7 @@ test('Revision 5 & 6: Frontend checkout UX, WhatsApp formatting, expiry banner/p
       import('../scripts/core/cart.js'),
       import('../scripts/core/auth.js')
     ]);
+    await app.ensureAdminUI();
 
     // A) Custom category creation updates catalog selector & storefront tabs
     auth.setInventoryAdminToken('adm-secret');

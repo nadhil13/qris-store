@@ -267,7 +267,7 @@ const adminOrders = new Map();
 onAdminLogout(() => { adminOrders.clear(); announce('orders', { type: 'admin-logout' }); });
 export const getAdminOrders = () => hasInventoryAdminToken()
   ? [...new Map([...getOrders(), ...adminOrders.values()].map(o => [o.id, o])).values()]
-      .sort((a, b) => (Number(b.createdAt || 0) - Number(a.createdAt || 0)) || String(b.id || '').localeCompare(String(a.id || '')))
+    .sort((a, b) => (Number(b.createdAt || 0) - Number(a.createdAt || 0)) || String(b.id || '').localeCompare(String(a.id || '')))
   : [];
 export const getAdminOrder = id => getAdminOrders().find(o => o.id === id) || null;
 export function acceptsOrder(current, next) {
@@ -368,8 +368,8 @@ export function pushOrderToCloud(order) {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ order: orderForCloud(order) }),
       keepalive: true
-    }).catch(() => {});
-  } catch {}
+    }).catch(() => { });
+  } catch { }
 }
 
 function isValidOrder(o) {
@@ -616,11 +616,21 @@ export async function syncSettingsWithCloud() {
   if (typeof window === 'undefined') return null;
   let remote = null;
   try {
-    const res = await fetch(CLOUD_SYNC_ENDPOINT, { cache: 'no-store', signal: AbortSignal.timeout(3000) });
-    if (res.ok) {
-      const data = await res.json();
-      if (data && data.settings) {
-        remote = data.settings;
+    const bootPromise = window.__atelierBoot?.settingsPromise;
+    if (bootPromise) {
+      delete window.__atelierBoot.settingsPromise;
+      const bootData = await bootPromise;
+      if (bootData && bootData.settings) {
+        remote = bootData.settings;
+      }
+    }
+    if (!remote) {
+      const res = await fetch(CLOUD_SYNC_ENDPOINT, { cache: 'reload', signal: AbortSignal.timeout(3000) });
+      if (res.ok) {
+        const data = await res.json();
+        if (data && data.settings) {
+          remote = data.settings;
+        }
       }
     }
   } catch {

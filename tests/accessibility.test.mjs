@@ -87,8 +87,10 @@ test('search clear is a named native button', () => {
 });
 
 test('QRIS upload has a keyboard button rather than a clickable container', () => {
-  assert.doesNotMatch(source, /<div[^>]*id="admin-qris-dropzone"[^>]*onclick=/);
-  assert.match(source, /<button[^>]*onclick="window.triggerQRISUpload\(\)"/);
+  const adminSource = readFileSync(new URL('../scripts/admin-ui.js', import.meta.url), 'utf8');
+  assert.doesNotMatch(adminSource, /<div[^>]*id="admin-qris-dropzone"[^>]*on(click|drag)/);
+  assert.match(adminSource, /<button[^>]*id="admin-qris-upload-btn"[^>]*data-action="triggerQRISUpload"/);
+  assert.match(source, /action === 'triggerQRISUpload'/);
 });
 
 test('all overlay visibility is delegated to the shared lifecycle', () => {

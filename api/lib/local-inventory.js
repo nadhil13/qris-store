@@ -405,7 +405,8 @@ export function createLocalInventoryEngine({ getSettings = getInMemorySettings, 
   }
 
   function handleLocalInventory(req, res) {
-    res.setHeader('Cache-Control', 'no-store');
+    const isPublicStockRead = req.method === 'GET' && !String(req.url || '').includes('action=list') && !String(req.url || '').includes('action=order');
+    res.setHeader('Cache-Control', isPublicStockRead ? 'no-cache, must-revalidate' : 'no-store');
     res.setHeader('Referrer-Policy', 'no-referrer');
     const send = (status, body) => res.status(status).json(body);
     if (!['GET', 'POST', 'OPTIONS'].includes(req.method)) return send(405, { ok: false, code: 'METHOD_NOT_ALLOWED' });

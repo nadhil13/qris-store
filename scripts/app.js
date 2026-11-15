@@ -1,9 +1,7 @@
 import {
   PRODUCTS as SEED_PRODUCTS,
   CATEGORIES,
-  normalizeCategorySlug,
   getAllCategories,
-  setCustomCategories,
   getCategoryLabel
 } from './core/catalog.js';
 import { createModalManager, createDialogService, bindTabs } from './core/dialogs.js';
@@ -49,14 +47,11 @@ import {
   PAYMENT_WINDOW_MS,
   createOrder,
   statusLabel,
-  statusTone,
   trackerSteps,
   remainingMs,
   isExpired,
   applyExpiry,
   markPaid,
-  advanceOrder,
-  cancelOrder,
   isPaidStatus,
   isOpenStatus
 } from './core/orders.js';
@@ -76,16 +71,12 @@ import {
   convertStaticToDynamicQRIS,
   renderQRCodeSVG,
   renderQRCodeCanvas,
-  scanQRISFromImageFile,
   qrMatrix,
   acquirerLabel,
   DEMO_STATIC_QRIS
 } from './qris.js';
 import {
   getProducts,
-  getCatalogProducts,
-  getAdminOrders,
-  publishProducts,
   getInventoryStock,
   getProduct,
   getOrders,
@@ -95,8 +86,6 @@ import {
   clearOrders,
   getSettings,
   saveSettings,
-  replaceQRIS,
-  saveSharedSettings,
   syncSettingsWithCloud,
   syncOrdersWithCloud,
   pushSettingsToCloud,
@@ -114,16 +103,21 @@ import {
   STORAGE_KEYS
 } from './core/store.js';
 import {
-  confirmPayment,
-  cancelOrderById,
-  advancePaymentOrder,
   buildPaymentPayload,
   paymentStaticPayload,
   watchOrder
 } from './core/payments.js';
 
-import { reserveInventory, getPendingReservation, refreshInventoryOrder, isInventoryOrder, syncInventory, listInventoryOrders, setInventoryAdminToken, hasInventoryAdminToken, refreshInventoryStock, adjustInventoryStock, formatInventoryError } from './core/inventory.js';
-import { inventoryAdminHeaders, onAdminLogout } from './core/auth.js';
+import {
+  reserveInventory,
+  getPendingReservation,
+  refreshInventoryOrder,
+  isInventoryOrder,
+  syncInventory,
+  listInventoryOrders,
+  hasInventoryAdminToken,
+  formatInventoryError
+} from './core/inventory.js';
 
 // Realtime synchronization across browser tabs powered by BroadcastChannel
 export const REALTIME_CHANNEL_TYPE = typeof BroadcastChannel !== 'undefined' ? 'BroadcastChannel' : 'StorageEvent';
@@ -225,7 +219,7 @@ class SoundFX {
       this.ctx = new AudioCtx();
     }
     if (this.ctx && this.ctx.state === 'suspended') {
-      this.ctx.resume().catch(() => {});
+      this.ctx.resume().catch(() => { });
     }
   }
 
@@ -252,7 +246,7 @@ class SoundFX {
       gain.connect(this.ctx.destination);
       osc.start(now);
       osc.stop(now + 0.045);
-    } catch {}
+    } catch { }
   }
 
   playSuccess() {
@@ -275,7 +269,7 @@ class SoundFX {
         osc.start(start);
         osc.stop(start + 0.23);
       });
-    } catch {}
+    } catch { }
   }
 
   playCashChime() {
@@ -306,7 +300,7 @@ class SoundFX {
       gainBell.connect(this.ctx.destination);
       oscBell.start(now + 0.08);
       oscBell.stop(now + 0.85);
-    } catch {}
+    } catch { }
   }
 
   playOrderAlert() {
@@ -328,7 +322,7 @@ class SoundFX {
         osc.start(start);
         osc.stop(start + 0.25);
       });
-    } catch {}
+    } catch { }
   }
 }
 
@@ -467,6 +461,29 @@ function formatProductStockLabel(product, { fallback = 'Stok server belum dimuat
   return product.stock === null ? 'Stok: Tanpa Batas' : `Stok: ${product.stock}`;
 }
 
+function buildUnsplashSrcSet(url, widths = [320, 480, 700]) {
+  const raw = String(url || '').trim();
+  if (!/^https:\/\/images\.unsplash\.com\/photo-/i.test(raw)) return '';
+  try {
+    const u = new URL(raw);
+    return widths.map((w) => {
+      u.searchParams.set('auto', 'format');
+      u.searchParams.set('fit', 'crop');
+      u.searchParams.set('q', '75');
+      u.searchParams.set('w', String(w));
+      return `${u.toString()} ${w}w`;
+    }).join(', ');
+  } catch {
+    return '';
+  }
+}
+
+function samePhotoBase(currentUrl, nextUrl) {
+  const a = String(currentUrl || '').split('?')[0];
+  const b = String(nextUrl || '').split('?')[0];
+  return Boolean(a && b && a === b);
+}
+
 export function syncFeaturedShowcase(products = getProducts()) {
   if (typeof document === 'undefined') return null;
   const list = Array.isArray(products) ? products : [];
@@ -490,7 +507,11 @@ export function syncFeaturedShowcase(products = getProducts()) {
   const heroQuickBtn = document.getElementById('hero-showcase-quick-btn');
   if (heroQuickBtn) {
     heroQuickBtn.disabled = !available || !storeOpen;
-    heroQuickBtn.onclick = () => addToCart(featured.id, firstVariant);
+    if (heroQuickBtn.dataset) {
+      heroQuickBtn.dataset.action = 'add-to-cart';
+      heroQuickBtn.dataset.productId = featured.id;
+      heroQuickBtn.dataset.variant = firstVariant;
+    }
     const span = heroQuickBtn.querySelector?.('span');
     const shortName = featured.name.split(/\s+/).slice(0, 2).join(' ');
     if (span) {
@@ -506,7 +527,12 @@ export function syncFeaturedShowcase(products = getProducts()) {
   if (heroTag) heroTag.textContent = available ? (featured.tags?.[0] || 'Produk unggulan') : 'Stok habis';
   const heroImg = document.getElementById('hero-showcase-img');
   if (heroImg && featured.image) {
-    heroImg.src = featured.image;
+    if (!samePhotoBase(heroImg.src, featured.image)) {
+      const heroSrcSet = buildUnsplashSrcSet(featured.image, [420, 680, 960]);
+      if (heroSrcSet) heroImg.setAttribute?.('srcset', heroSrcSet);
+      else heroImg.removeAttribute?.('srcset');
+      heroImg.src = featured.image;
+    }
     heroImg.alt = `${featured.name} Atelier Nusantara`;
   }
   const heroTitle = document.getElementById('hero-showcase-title');
@@ -518,7 +544,11 @@ export function syncFeaturedShowcase(products = getProducts()) {
   const heroBtn = document.getElementById('hero-showcase-btn');
   if (heroBtn) {
     heroBtn.disabled = !available || !storeOpen;
-    heroBtn.onclick = () => addToCart(featured.id, firstVariant);
+    if (heroBtn.dataset) {
+      heroBtn.dataset.action = 'add-to-cart';
+      heroBtn.dataset.productId = featured.id;
+      heroBtn.dataset.variant = firstVariant;
+    }
     const btnSpan = heroBtn.querySelector?.('span');
     if (btnSpan) {
       btnSpan.textContent = !storeOpen ? 'Toko Tutup' : available ? 'Tambah ke Pesanan' : 'Stok Habis';
@@ -527,7 +557,12 @@ export function syncFeaturedShowcase(products = getProducts()) {
 
   const storyImg = document.getElementById('story-preview-img');
   if (storyImg && featured.image) {
-    storyImg.src = featured.image;
+    if (!samePhotoBase(storyImg.src, featured.image)) {
+      const storySrcSet = buildUnsplashSrcSet(featured.image, [420, 720]);
+      if (storySrcSet) storyImg.setAttribute?.('srcset', storySrcSet);
+      else storyImg.removeAttribute?.('srcset');
+      storyImg.src = featured.image;
+    }
     storyImg.alt = `${featured.name} Atelier Nusantara`;
   }
   const storyTitle = document.getElementById('story-panel-1-title');
@@ -539,8 +574,10 @@ export function syncFeaturedShowcase(products = getProducts()) {
   const storyPrice = document.getElementById('story-panel-1-price');
   if (storyPrice) storyPrice.textContent = formatIDR(effectivePrice);
   const storyBtn = document.getElementById('story-panel-1-btn');
-  if (storyBtn) {
-    storyBtn.onclick = () => openQuickView(featured.id, selectedStoryVariant);
+  if (storyBtn && storyBtn.dataset) {
+    storyBtn.dataset.action = 'quick-view';
+    storyBtn.dataset.productId = featured.id;
+    storyBtn.dataset.variant = selectedStoryVariant;
   }
 
   const chipsWrap = document.getElementById('story-panel-1-chips');
@@ -626,11 +663,15 @@ export function renderCatalog() {
     const firstVariant = item.variants && item.variants[0] ? item.variants[0].label : '';
     const singleVariantKey = lineKey(item.id, firstVariant);
 
+    const srcset = buildUnsplashSrcSet(item.image, [320, 480, 700]);
+    const srcsetAttr = srcset ? ` srcset="${escapeHTML(srcset)}" sizes="(max-width: 640px) calc(100vw - 48px), (max-width: 1024px) 44vw, 380px"` : '';
+    const cardSrc = srcset ? buildUnsplashSrcSet(item.image, [480]).split(' ')[0] : item.image;
+
     return `
       <article class="${cardClass}" data-id="${escapeHTML(item.id)}" id="card-${escapeHTML(item.id)}">
         <div class="card-media">
           ${!available ? '<span class="badge-sold-out">Stok Habis</span>' : ''}
-          <img src="${escapeHTML(item.image)}" alt="${escapeHTML(item.name)}" width="380" height="240" loading="lazy" style="aspect-ratio: 16/10; object-fit: cover;" />
+          <img src="${escapeHTML(cardSrc)}"${srcsetAttr} alt="${escapeHTML(item.name)}" width="380" height="240" loading="lazy" decoding="async" style="aspect-ratio: 16/10; object-fit: cover;" />
         </div>
         <div class="card-body">
           <div class="card-meta-row">
@@ -1340,13 +1381,13 @@ function renderPaymentTerminationBanner(banner, mode) {
     banner.innerHTML = `
       <strong>Pesanan Dibatalkan</strong>
       <p style="font-size:0.8rem; margin:4px 0 8px;">Pesanan ini dibatalkan dan reservasi stok telah dikembalikan.</p>
-      <button type="button" class="btn-primary" onclick="window.restartExpiredOrder()" style="background:#B91C1C; padding:10px 16px; min-height:44px; font-size:0.85rem; margin:0 auto;">Buat Pesanan Ulang</button>
+      <button type="button" class="btn-primary" data-action="restartExpiredOrder" style="background:#B91C1C; padding:10px 16px; min-height:44px; font-size:0.85rem; margin:0 auto;">Buat Pesanan Ulang</button>
     `;
   } else {
     banner.innerHTML = `
       <strong>Waktu Pembayaran 10 Menit Habis · Pesanan Dibatalkan Otomatis</strong>
       <p style="font-size:0.8rem; margin:4px 0 8px;">Batas waktu pembayaran telah berakhir sehingga pesanan ini dibatalkan otomatis. Silakan buat pesanan ulang.</p>
-      <button type="button" class="btn-primary" onclick="window.restartExpiredOrder()" style="background:#B91C1C; padding:10px 16px; min-height:44px; font-size:0.85rem; margin:0 auto;">Buat Pesanan Ulang</button>
+      <button type="button" class="btn-primary" data-action="restartExpiredOrder" style="background:#B91C1C; padding:10px 16px; min-height:44px; font-size:0.85rem; margin:0 auto;">Buat Pesanan Ulang</button>
     `;
   }
 }
@@ -1756,7 +1797,7 @@ export async function checkoutViaWhatsApp(existingOrderId = null) {
   }
 
   let popup = null;
-  try { popup = window.open('about:blank', '_blank'); if (popup) popup.opener = null; } catch {}
+  try { popup = window.open('about:blank', '_blank'); if (popup) popup.opener = null; } catch { }
   let newOrder;
   setCheckoutPending(true);
   try {
@@ -1955,6 +1996,7 @@ export function openMerchantConfigModal() {
 }
 
 export function openAdminLoginModal() {
+  ensureAdminUI().catch(() => { });
   const modal = document.getElementById('admin-login-modal-backdrop');
   const password = document.getElementById('admin-login-password');
   const errorEl = document.getElementById('admin-login-error');
@@ -1978,1343 +2020,111 @@ export function closeAdminLoginModal() {
   overlays().close(modal);
 }
 
-export async function submitAdminLogin(event) {
-  if (event && event.preventDefault) event.preventDefault();
-  const passwordEl = document.getElementById('admin-login-password');
-  const errorEl = document.getElementById('admin-login-error');
-  const password = (passwordEl && passwordEl.value || '').trim();
+let adminModule = null;
+let adminModulePromise = null;
 
-  if (passwordEl) passwordEl.value = '';
-  setInventoryAdminToken(password);
-  try {
-    await listInventoryOrders();
-  } catch (error) {
-    state.adminAuthenticated = false;
-    setInventoryAdminToken('');
-    if (errorEl) { errorEl.textContent = error.message; errorEl.style.display = 'block'; }
-    showToast('Akses backend belum terverifikasi. Periksa token dan koneksi.');
-    return;
-  }
-  if (errorEl) errorEl.style.display = 'none';
-  state.adminAuthenticated = true;
-  closeAdminLoginModal();
-  openAdminDashboardModal();
-  sfx.playSuccess();
-  showToast('Akses admin aktif. Dashboard toko terbuka.');
-}
-
-function handleAdminSessionExpired() {
-  const wasAuthenticated = state.adminAuthenticated;
-  state.adminAuthenticated = false;
-  adminBaselineCaptured = false;
-  knownAdminOrderStates.clear();
-  recentAlertOrderIds.clear();
-  dismissAdminAlert();
-  if (!wasAuthenticated) return;
-  closeAdminDashboardModal();
-  showToast('Sesi admin berakhir atau tidak sah. Silakan login kembali.');
-}
-
-onAdminLogout(() => {
-  handleAdminSessionExpired();
-});
-
-export function logoutAdminSession() {
-  state.adminAuthenticated = false;
-  adminBaselineCaptured = false;
-  knownAdminOrderStates.clear();
-  recentAlertOrderIds.clear();
-  dismissAdminAlert();
-  setInventoryAdminToken('');
-  try { localStorage.removeItem(STORAGE_KEY_ADMIN_SESSION); } catch {}
-  closeAdminDashboardModal();
-  openAdminLoginModal();
-  showToast('Sesi admin ditutup.');
-}
-
-let adminOrdersSyncState = 'idle';
-
-function setAdminOrdersError(message = '') {
-  const banner = document.getElementById('admin-orders-error-banner');
-  if (!banner) return;
-  if (!message) {
-    banner.hidden = true;
-    banner.innerHTML = '';
-    return;
-  }
-  banner.hidden = false;
-  banner.innerHTML = `
-    <div>
-      <strong>Gagal menyinkronkan pesanan server:</strong>
-      <span>${escapeHTML(message)}</span>
-    </div>
-    <button type="button" class="btn-secondary btn-admin-sm" onclick="window.retryAdminOrdersSync()">Coba Lagi</button>
-  `;
-}
-
-export async function retryAdminOrdersSync() {
-  adminOrdersSyncState = 'loading';
-  const syncStatus = document.getElementById('admin-live-sync');
-  if (syncStatus) syncStatus.textContent = 'Menyinkronkan ulang pesanan server...';
-  setAdminOrdersError('');
-  try {
-    await listInventoryOrders();
-    adminOrdersSyncState = 'ready';
-    refreshAdminDashboard();
-  } catch (error) {
-    adminOrdersSyncState = 'error';
-    if (syncStatus) syncStatus.textContent = 'Gagal sinkronisasi server · data lokal ditampilkan';
-    setAdminOrdersError(formatInventoryError(error));
-  }
-}
-
-export function openAdminDashboardModal() {
-  if (!state.adminAuthenticated || !hasInventoryAdminToken()) {
-    openAdminLoginModal();
-    return;
-  }
-  state.adminAuthenticated = true;
-  sfx.playClick();
-
-  const modal = document.getElementById('admin-dashboard-modal-backdrop');
-  if (modal) {
-    overlays().open(modal, closeAdminDashboardModal);
-    switchAdminSection('overview');
-    adminOrdersSyncState = 'loading';
-    setAdminOrdersError('');
-    refreshAdminDashboard();
-    listInventoryOrders()
-      .then(() => {
-        adminOrdersSyncState = 'ready';
-        setAdminOrdersError('');
-        refreshAdminDashboard();
-      })
-      .catch((error) => {
-        adminOrdersSyncState = 'error';
-        const syncStatus = document.getElementById('admin-live-sync');
-        if (syncStatus) syncStatus.textContent = 'Gagal sinkronisasi server · data lokal ditampilkan';
-        setAdminOrdersError(formatInventoryError(error));
-      });
-    checkWebhookStatus().catch(() => {});
-  }
-}
-
-export function closeAdminDashboardModal() {
-  const modal = document.getElementById('admin-dashboard-modal-backdrop');
-  overlays().close(modal);
-}
-
-export function switchAdminSection(sectionName) {
-  state.activeAdminSection = sectionName;
-  document.querySelectorAll('.admin-section-nav-item').forEach((btn) => {
-    btn.classList.toggle('active', btn.dataset.adminSection === sectionName);
-  });
-  document.querySelectorAll('.admin-section-view').forEach((sec) => {
-    sec.hidden = sec.id !== `admin-section-${sectionName}`;
-  });
-  if (sectionName === 'payments') {
-    checkWebhookStatus().catch(() => {});
-  }
-  refreshAdminDashboard();
-}
-
-const knownAdminOrderStates = new Map();
-const recentAlertOrderIds = new Set();
-let adminBaselineCaptured = false;
-let adminWebhookStatus = { configured: null, endpoint: '/api/qris-webhook', recentEvents: [] };
-
-function describeWebhookEvent(ev) {
-  const timeStr = ev?.at ? new Date(ev.at).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit', second: '2-digit' }) : '-';
-  const amt = ev?.amount ? `Rp ${Number(ev.amount).toLocaleString('id-ID')}` : '';
-  if (ev?.status === 200 || ev?.code === 'CONFIRMED') {
-    return `${timeStr} · OK (Lunas): ${escapeHTML(ev.invoice || ev.orderId || '')} ${amt}`.trim();
-  }
-  if (ev?.code === 'UNAUTHORIZED') {
-    return `${timeStr} · Gagal 401: Header X-Webhook-Secret / Bearer di HP tidak cocok dengan QRIS_WEBHOOK_SECRET Vercel.`;
-  }
-  if (ev?.code === 'INVALID_REQUEST') {
-    return `${timeStr} · Gagal 400: Format isi Body bukan JSON/teks valid (pakai Tipe konten text/plain).`;
-  }
-  if (ev?.code === 'AMOUNT_NOT_FOUND') {
-    return `${timeStr} · Gagal 400: Nominal Rp tidak ditemukan dari teks (${escapeHTML(ev.snippet || '-')}).`;
-  }
-  if (ev?.code === 'ORDER_NOT_FOUND') {
-    return `${timeStr} · 404: Nominal terbaca ${amt || '-'}, tetapi tidak ada pesanan QRIS aktif dengan nominal tepat itu.`;
-  }
-  if (ev?.code === 'AMBIGUOUS_AMOUNT') {
-    return `${timeStr} · 409: Ada lebih dari 1 pesanan dengan nominal ${amt}. Aktifkan Kode Unik 3 digit.`;
-  }
-  return `${timeStr} · HTTP ${ev?.status || '?'} (${escapeHTML(ev?.code || 'ERR')}) ${amt}`;
-}
-
-function renderWebhookStatusBadge() {
-  const badge = document.getElementById('admin-webhook-status-badge');
-  if (badge) {
-    if (adminWebhookStatus.configured === true) {
-      badge.className = 'status-badge-step done';
-      badge.textContent = 'Webhook aktif (QRIS_WEBHOOK_SECRET terpasang)';
-    } else if (adminWebhookStatus.configured === false) {
-      badge.className = 'status-badge-step pending';
-      badge.textContent = 'Belum terpasang (isi QRIS_WEBHOOK_SECRET di server)';
-    } else {
-      badge.className = 'status-badge-step muted';
-      badge.textContent = 'Memeriksa status webhook server...';
-    }
-  }
-  const overviewWebhook = document.getElementById('admin-overview-webhook');
-  if (overviewWebhook) {
-    if (adminWebhookStatus.configured === true) {
-      overviewWebhook.textContent = 'Webhook aktif (QRIS_WEBHOOK_SECRET terpasang)';
-    } else if (adminWebhookStatus.configured === false) {
-      overviewWebhook.textContent = 'Konfirmasi manual / pasang QRIS_WEBHOOK_SECRET';
-    } else {
-      overviewWebhook.textContent = 'Memeriksa status webhook server...';
-    }
-  }
-  const logBox = document.getElementById('admin-webhook-activity-list');
-  if (logBox) {
-    const events = Array.isArray(adminWebhookStatus.recentEvents) ? adminWebhookStatus.recentEvents : [];
-    if (events.length === 0) {
-      logBox.innerHTML = '<strong>Log Webhook Terakhir:</strong> Belum ada kiriman POST dari HP Android/MacroDroid yang sampai ke server.';
-    } else {
-      logBox.innerHTML = `<strong style="display:block; margin-bottom:4px; color:var(--ink-primary);">Log Webhook Terakhir (${events.length}):</strong>`
-        + events.slice(0, 5).map((ev) => {
-          const isOk = ev.status === 200 || ev.code === 'CONFIRMED';
-          return `<div style="padding:2px 0; color:${isOk ? 'var(--status-success)' : 'var(--status-danger, #B91C1C)'};">${describeWebhookEvent(ev)}</div>`;
-        }).join('');
-    }
-  }
-}
-
-export async function checkWebhookStatus({ manual = false } = {}) {
-  if (typeof fetch !== 'function') return adminWebhookStatus;
-  try {
-    const res = await fetch('/api/qris-webhook', {
-      cache: 'no-store',
-      headers: hasInventoryAdminToken() ? inventoryAdminHeaders() : {}
-    });
-    if (!res.ok) return adminWebhookStatus;
-    const data = await res.json();
-    adminWebhookStatus = {
-      configured: Boolean(data?.configured),
-      endpoint: data?.endpoint || '/api/qris-webhook',
-      recentEvents: Array.isArray(data?.recentEvents) ? data.recentEvents : []
-    };
-    renderWebhookStatusBadge();
-    if (manual) showToast('Log webhook server diperbarui.');
-  } catch {}
-  return adminWebhookStatus;
-}
-
-export async function toggleUniqueCodeSetting(enabled) {
-  const toggleEl = document.getElementById('admin-unique-code-toggle');
-  if (toggleEl) toggleEl.disabled = true;
-  try {
-    await saveSharedSettings((s) => ({
-      ...s,
-      qris: { ...s.qris, uniqueCodeEnabled: Boolean(enabled) }
-    }), { type: 'qris' });
-    renderAdminPaymentsSection({ force: true });
-    showToast(enabled
-      ? 'Kode unik 3 digit diaktifkan untuk checkout QRIS.'
-      : 'Kode unik checkout QRIS dinonaktifkan.');
-  } catch (error) {
-    if (toggleEl) toggleEl.checked = Boolean(getSettings().qris?.uniqueCodeEnabled);
-    showToast(error?.message || 'Gagal menyimpan pengaturan kode unik.');
-  } finally {
-    if (toggleEl) toggleEl.disabled = false;
-  }
-}
-
-export function dismissAdminAlert() {
-  recentAlertOrderIds.clear();
-  const banner = document.getElementById('admin-live-alert-banner');
-  if (banner) {
-    banner.hidden = true;
-    banner.className = 'admin-live-alert';
-    banner.innerHTML = '';
-  }
-  renderAdminOrderTable();
-}
-
-export function openOrdersFromAlert() {
-  switchAdminSection('orders');
-}
-
-function renderAdminLiveAlert(type, order, extraCount = 0) {
-  const banner = document.getElementById('admin-live-alert-banner');
-  if (!banner || !order) return;
-  const isPaid = type === 'paid';
-  const suffix = extraCount > 0 ? ` (+${extraCount} lainnya)` : '';
-  const sourceLabel = order.payment?.confirmedBy === 'gopay_merchant_webhook' ? 'otomatis via GoPay Merchant' : 'terkonfirmasi';
-  const title = isPaid
-    ? `Pembayaran QRIS masuk (${sourceLabel})`
-    : 'Pesanan baru masuk';
-  banner.className = isPaid ? 'admin-live-alert is-paid' : 'admin-live-alert';
-  banner.hidden = false;
-  banner.innerHTML = `
-    <div>
-      <strong>${escapeHTML(title)}:</strong>
-      <span>${escapeHTML(order.invoice)} &middot; ${escapeHTML(order.customer?.name || 'Pelanggan')} &middot; <strong>${formatIDR(order.totals?.total || 0)}</strong>${escapeHTML(suffix)}</span>
-    </div>
-    <div style="display:flex; gap:8px; flex-wrap:wrap;">
-      <button type="button" class="btn-primary btn-admin-sm" onclick="window.openOrdersFromAlert()">Lihat Pesanan</button>
-      <button type="button" class="btn-secondary btn-admin-sm" onclick="window.dismissAdminAlert()">Tutup</button>
-    </div>
-  `;
-}
-
-function syncAdminOrderAlerts(orders) {
-  const navBadge = document.getElementById('admin-orders-nav-badge');
-  const actionableCount = orders.filter((o) => [STATUS.AWAITING, STATUS.PAID, STATUS.PROCESSING].includes(o.status)).length;
-  if (navBadge) {
-    navBadge.textContent = String(actionableCount);
-    navBadge.hidden = actionableCount === 0;
-  }
-
-  if (!state.adminAuthenticated) return;
-
-  if (!adminBaselineCaptured) {
-    orders.forEach((o) => knownAdminOrderStates.set(o.id, o.status));
-    adminBaselineCaptured = true;
-    return;
-  }
-
-  const freshOrders = [];
-  const freshPaidOrders = [];
-  for (const o of orders) {
-    const prevStatus = knownAdminOrderStates.get(o.id);
-    if (prevStatus === undefined) {
-      if (isOpenStatus(o.status)) freshOrders.push(o);
-    } else if (prevStatus === STATUS.AWAITING && o.status === STATUS.PAID && o.payment?.confirmedBy !== 'admin') {
-      freshPaidOrders.push(o);
-    }
-    knownAdminOrderStates.set(o.id, o.status);
-  }
-
-  if (freshPaidOrders.length > 0) {
-    freshPaidOrders.forEach((o) => recentAlertOrderIds.add(o.id));
-    renderAdminLiveAlert('paid', freshPaidOrders[0], freshPaidOrders.length - 1);
-    triggerPaymentAlert(freshPaidOrders[0]);
-  } else if (freshOrders.length > 0) {
-    freshOrders.forEach((o) => recentAlertOrderIds.add(o.id));
-    renderAdminLiveAlert('incoming', freshOrders[0], freshOrders.length - 1);
-    sfx.playOrderAlert();
-    if (typeof window !== 'undefined' && 'Notification' in window && Notification.permission === 'granted') {
-      try {
-        const first = freshOrders[0];
-        new Notification('Pesanan baru masuk', {
-          body: `${first.invoice} - ${first.customer?.name || 'Pelanggan'} (${formatIDR(first.totals?.total || 0)})`,
-          icon: './assets/notification-icon.svg',
-          tag: `new-${first.invoice}`
-        });
-      } catch {}
-    }
-  }
-}
-
-const storefrontBaselines = { availability: null, merchantWhatsApp: null, shipping: null };
-const storefrontDirtyDomains = { availability: false, merchantWhatsApp: false, shipping: false };
-
-function readAvailabilityDraft() {
-  return [
-    document.getElementById('admin-storefront-hours')?.value,
-    document.getElementById('admin-storefront-is-open')?.checked
-  ];
-}
-
-function readMerchantWhatsAppDraft() {
-  return document.getElementById('admin-storefront-whatsapp')?.value;
-}
-
-function readShippingDraft() {
-  return [
-    Boolean(document.getElementById('admin-storefront-shipping-enabled')?.checked),
-    Boolean(document.getElementById('admin-storefront-pickup-enabled')?.checked)
-  ];
-}
-
-export function refreshAdminDashboard() {
-  const orders = getAdminOrders();
-  const products = getProducts();
-  const settings = getSettings();
-  syncAdminOrderAlerts(orders);
-
-  const settledOrders = orders.filter((o) => isPaidStatus(o.status));
-  const settledCount = settledOrders.length;
-  const totalOmzet = settledOrders.reduce((sum, o) => sum + Number(o.totals?.total || 0), 0);
-  const totalOrders = orders.length;
-  const aov = settledCount > 0 ? Math.round(totalOmzet / settledCount) : 0;
-  const needsAction = orders.filter((o) => o.status === STATUS.PAID || o.status === STATUS.PROCESSING).length;
-  const activeOrders = orders.filter((o) => isOpenStatus(o.status)).length;
-  const readyCount = products.filter((p) => isPurchasable(p)).length;
-  const unavailableCount = Math.max(0, products.length - readyCount);
-
-  const omzetEl = document.getElementById('admin-metric-omzet');
-  const ordersEl = document.getElementById('admin-metric-orders');
-  const aovEl = document.getElementById('admin-metric-aov');
-  const settledEl = document.getElementById('admin-metric-settled');
-  const countEl = document.getElementById('admin-orders-count');
-  const needsActionEl = document.getElementById('admin-needs-action');
-  const activeOrdersEl = document.getElementById('admin-active-orders');
-  const overviewOrders = document.getElementById('admin-overview-orders');
-  const overviewProducts = document.getElementById('admin-overview-products');
-  const overviewQueue = document.getElementById('admin-overview-queue');
-  const overviewQris = document.getElementById('admin-overview-qris');
-  const storefrontCatalogStatus = document.getElementById('admin-storefront-catalog-status');
-  const hoursInput = document.getElementById('admin-storefront-hours');
-  const openInput = document.getElementById('admin-storefront-is-open');
-  const storefrontWa = document.getElementById('admin-storefront-whatsapp');
-  const shippingEnabledInput = document.getElementById('admin-storefront-shipping-enabled');
-  const pickupEnabledInput = document.getElementById('admin-storefront-pickup-enabled');
-  const syncStatus = document.getElementById('admin-live-sync');
-
-  if (omzetEl) omzetEl.textContent = formatIDR(totalOmzet);
-  if (ordersEl) ordersEl.textContent = totalOrders;
-  if (aovEl) aovEl.textContent = formatIDR(aov);
-  if (settledEl) settledEl.textContent = settledCount;
-  if (countEl) countEl.textContent = `${totalOrders} pesanan tercatat`;
-  if (needsActionEl) needsActionEl.textContent = needsAction;
-  if (activeOrdersEl) activeOrdersEl.textContent = activeOrders;
-  if (overviewOrders) overviewOrders.textContent = `${totalOrders} pesanan (${activeOrders} aktif)`;
-  if (overviewProducts) overviewProducts.textContent = `${products.length} produk (${readyCount} tersedia)`;
-  if (overviewQueue) {
-    const pendingQueue = orders.filter((o) => [STATUS.AWAITING, STATUS.PAID, STATUS.PROCESSING, STATUS.READY].includes(o.status));
-    if (pendingQueue.length === 0) {
-      overviewQueue.innerHTML = '<p class="admin-panel-muted">Semua pesanan aktif sudah selesai. Tidak ada antrean tertunda saat ini.</p>';
-    } else {
-      overviewQueue.innerHTML = pendingQueue.slice(0, 4).map((o) => `
-        <div class="admin-queue-row">
-          <div>
-            <strong>${escapeHTML(o.invoice)} &middot; ${escapeHTML(o.customer?.name || 'Pelanggan')}</strong>
-            <span>${formatIDR(o.totals?.total || 0)} &middot; ${escapeHTML(statusLabel(o.status, o))}</span>
-          </div>
-          <button type="button" class="btn-secondary btn-admin-sm" onclick="window.switchAdminSection('orders')">Proses</button>
-        </div>
-      `).join('');
-    }
-  }
-  if (overviewQris) {
-    const qrisMeta = describeQRIS(settings.qris?.payload || DEMO_STATIC_QRIS);
-    overviewQris.textContent = `${qrisMeta.merchantName || settings.store.name} (${qrisMeta.acquirer || 'QRIS Dinamis'})`;
-  }
-  if (storefrontCatalogStatus) {
-    storefrontCatalogStatus.textContent = `${products.length} produk terdaftar (${readyCount} siap dipesan, ${unavailableCount} habis/nonaktif).`;
-  }
-
-  if (storefrontBaselines.availability !== null && JSON.stringify(readAvailabilityDraft()) !== JSON.stringify(storefrontBaselines.availability)) {
-    storefrontDirtyDomains.availability = true;
-  }
-  if (!storefrontDirtyDomains.availability) {
-    if (hoursInput) hoursInput.value = settings.store.hours || '';
-    if (openInput) openInput.checked = settings.store.isOpen !== false;
-    storefrontBaselines.availability = readAvailabilityDraft();
-  }
-
-  if (storefrontBaselines.merchantWhatsApp !== null && readMerchantWhatsAppDraft() !== storefrontBaselines.merchantWhatsApp) {
-    storefrontDirtyDomains.merchantWhatsApp = true;
-  }
-  if (!storefrontDirtyDomains.merchantWhatsApp) {
-    if (storefrontWa) storefrontWa.value = settings.store.whatsapp || '';
-    storefrontBaselines.merchantWhatsApp = readMerchantWhatsAppDraft();
-  }
-
-  if (storefrontBaselines.shipping !== null && JSON.stringify(readShippingDraft()) !== JSON.stringify(storefrontBaselines.shipping)) {
-    storefrontDirtyDomains.shipping = true;
-  }
-  if (!storefrontDirtyDomains.shipping) {
-    if (shippingEnabledInput) shippingEnabledInput.checked = settings.store.shippingEnabled !== false;
-    if (pickupEnabledInput) pickupEnabledInput.checked = settings.store.pickupEnabled !== false;
-    storefrontBaselines.shipping = readShippingDraft();
-  }
-  if (syncStatus) {
-    if (adminOrdersSyncState === 'loading') {
-      syncStatus.textContent = 'Menyinkronkan pesanan server...';
-    } else if (adminOrdersSyncState === 'error') {
-      syncStatus.textContent = 'Gagal sinkronisasi server · data lokal ditampilkan';
-    } else {
-      syncStatus.textContent = 'Sinkronisasi aktif · server diperiksa tiap 2 detik saat dasbor terbuka';
-    }
-  }
-
-  renderWebhookStatusBadge();
-  renderAdminOrderTable();
-  renderAdminProductsTable();
-  const paymentSection = document.getElementById('admin-section-payments');
-  const customQrisInput = document.getElementById('admin-custom-qris-input');
-  const hasQrisDraft = Boolean(customQrisInput && customQrisInput.value !== customQrisInput.defaultValue);
-  const focusInPayments = Boolean(
-    paymentSection
-    && document.activeElement
-    && (document.activeElement === paymentSection || paymentSection.contains?.(document.activeElement))
-  );
-  if (!hasQrisDraft && !focusInPayments) {
-    renderAdminPaymentsSection();
-  }
-}
-
-function renderAdminOrderTable() {
-  const tbody = document.getElementById('admin-orders-tbody');
-  const emptyStateEl = document.getElementById('admin-empty-state');
-  const tableWrapEl = document.getElementById('admin-orders-table-wrap');
-  if (!tbody) return;
-
-  const orders = getAdminOrders();
-  if (emptyStateEl) emptyStateEl.hidden = orders.length !== 0;
-  if (tableWrapEl) tableWrapEl.hidden = orders.length === 0;
-
-  if (orders.length === 0) {
-    tbody.innerHTML = '';
-    return;
-  }
-
-  const desc = describeQRIS(getSettings().qris.payload || DEMO_STATIC_QRIS);
-  tbody.innerHTML = orders.map((o) => {
-    const itemsSummary = (o.items || []).map((i) => `${escapeHTML(i.name)} (x${i.qty})`).join(', ');
-    const isAwaiting = o.status === STATUS.AWAITING;
-    const isComplete = o.status === STATUS.COMPLETED || o.status === STATUS.CANCELLED || o.status === STATUS.EXPIRED;
-    const isNewAlert = recentAlertOrderIds.has(o.id);
-
-    let actionBtn = '';
-    if (isAwaiting) {
-      actionBtn = `<button type="button" class="btn-admin-action" style="background:var(--brand-forest); color:#fff;" data-action="admin-confirm-payment" data-order-id="${escapeHTML(o.id)}">Konfirmasi Lunas</button>`;
-    } else if (!isComplete) {
-      actionBtn = `<button type="button" class="btn-admin-action" data-action="admin-advance-order" data-invoice="${escapeHTML(o.invoice)}">Majukan status</button>`;
-    } else if (o.status === STATUS.CANCELLED) {
-      actionBtn = `<span style="font-size:0.78rem; color:var(--ink-secondary);">Dibatalkan</span>`;
-    } else if (o.status === STATUS.EXPIRED) {
-      actionBtn = `<span style="font-size:0.78rem; color:var(--ink-secondary);">Kedaluwarsa</span>`;
-    } else {
-      actionBtn = `<span style="font-size:0.78rem; color:var(--ink-secondary);">Selesai</span>`;
-    }
-    if (o.status !== STATUS.CANCELLED) {
-      actionBtn += `<button type="button" class="btn-admin-action" data-action="admin-cancel-order" data-order-id="${escapeHTML(o.id)}">Batalkan</button>`;
-    }
-
-    return `
-      <tr class="admin-order-row${isNewAlert ? ' is-new' : ''}" data-admin-row="${escapeHTML(o.invoice)}">
-        <td data-label="No. Invoice">
-          <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
-            <strong style="font-family: var(--font-mono);">${escapeHTML(o.invoice)}</strong>
-            ${isNewAlert ? '<span class="admin-badge-new">Baru</span>' : ''}
-          </div>
-        </td>
-        <td data-label="Waktu" style="white-space: nowrap; font-size: 0.78rem;">${formatDateTime(o.createdAt)}</td>
-        <td data-label="Pemesan"><strong>${escapeHTML(o.customer?.name || 'Pelanggan')}</strong><br><span style="font-size:0.75rem; color:var(--ink-secondary);">${escapeHTML(o.customer?.phone || '-')}</span></td>
-        <td data-label="Item Pesanan" class="admin-orders-items">${itemsSummary}</td>
-        <td data-label="Metode" style="font-size: 0.78rem;">${escapeHTML(paymentMethodLabel(o, desc))}</td>
-        <td data-label="Total Tagihan" style="font-weight: 700; font-family: var(--font-mono); color: var(--brand-forest); font-variant-numeric: tabular-nums;">${formatIDR(o.totals?.total || 0)}</td>
-        <td data-label="Status"><span class="status-badge-step ${statusTone(o.status)}">${escapeHTML(statusLabel(o.status, o))}</span></td>
-        <td data-label="Aksi"><div class="admin-table-actions">${actionBtn}</div></td>
-      </tr>
-    `;
-  }).join('');
-}
-
-export async function adminConfirmPayment(orderId) {
-  const res = await confirmPayment(orderId, { by: 'admin_dashboard' });
-  if (res.ok) {
-    refreshAdminDashboard();
-    showToast(`Pesanan ${res.order.invoice} dikonfirmasi lunas.`);
-  } else {
-    showToast(`Gagal: ${res.reason}`);
-  }
-}
-
-export async function adminAdvanceOrderStatus(invoice) {
-  const order = getAdminOrders().find((o) => o.invoice === invoice);
-  if (!order) return;
-  sfx.playClick();
-  const result = await advancePaymentOrder(order.id);
-  if (!result.ok) { showToast(`Gagal: ${result.reason}`); return; }
-  const updated = result.order;
-  if (updated) {
-    refreshAdminDashboard();
-    showToast(`Status pesanan ${invoice} dimajukan ke: ${statusLabel(updated.status, updated)}`);
-  }
-}
-
-export async function adminCancelOrder(orderId) {
-  if (!await showDialog('Batalkan pesanan ini?', { kind: 'confirm' })) return;
-  sfx.playClick();
-  const res = await cancelOrderById(orderId, { by: 'admin_dashboard', note: 'Dibatalkan oleh admin' });
-  if (res.ok) {
-    if (state.activeCheckoutOrderId === orderId) handlePaymentCancelled(res.order);
-    refreshAdminDashboard();
-    renderCatalog();
-    updateCartUI();
-    updateOrderTrackerDockUI();
-    showToast(`Pesanan ${res.order.invoice} dibatalkan.`);
-  } else {
-    const errText = formatInventoryError({ code: res.code, message: res.reason });
-    showToast(`Gagal membatalkan pesanan: ${errText}`);
-  }
-}
-
-let adjustingStock = false;
-export async function adminAdjustStock(productId) {
-  if (adjustingStock) return;
-  adjustingStock = true;
-  try {
-    await refreshInventoryStock();
-    const snapshot = getInventoryStock();
-    const initialized = Object.hasOwn(snapshot.products, productId);
-    const value = await showDialog(`Stok tersedia untuk ${getProduct(productId)?.name || productId}. Pesanan aktif sudah mengurangi stok ini. Isi 0–1000000000 atau "tanpa batas".${initialized ? '' : ' Produk ini belum diinisialisasi.'}`, { kind: 'prompt', value: initialized ? (snapshot.products[productId] === null ? 'tanpa batas' : String(snapshot.products[productId])) : '0' });
-    if (value === null || value === undefined) return;
-    const text = String(value).trim();
-    if (text !== 'tanpa batas' && !/^\d+$/.test(text)) throw Error('Isi bilangan bulat atau "tanpa batas".');
-    const stock = text === 'tanpa batas' ? null : Number(text);
-    await adjustInventoryStock(productId, stock, snapshot.revision);
-    showToast('Stok tersimpan di server.');
-  } catch (error) {
-    showToast(error.message === 'REVISION_CONFLICT' ? 'Stok berubah saat diedit. Buka Atur stok lagi dan periksa nilai terbaru; perubahan belum diterapkan.' : `Stok belum tersimpan: ${error.message}`);
-  } finally { adjustingStock = false; refreshAdminDashboard(); }
-}
-
-function renderAdminProductsTable() {
-  const tbody = document.getElementById('admin-products-tbody');
-  if (!tbody) return;
-  const products = getProducts();
-
-  tbody.innerHTML = products.map((p) => {
-    const usesCourier = productRequiresShipping(p);
-    return `
-    <tr>
-      <td data-label="Produk">
-        <div style="display:flex; align-items:center; gap:10px;">
-          <img src="${escapeHTML(p.image)}" width="36" height="36" style="border-radius:4px; object-fit:cover;" alt="" />
-          <div>
-            <strong>${escapeHTML(p.name)}</strong>
-            <span style="display:block; font-size:0.75rem; color:var(--ink-secondary);">${formatProductStockLabel(p)} &middot; ${usesCourier ? 'Kurir aktif' : 'Tanpa kurir'}</span>
-          </div>
-        </div>
-      </td>
-      <td data-label="Kategori" style="font-size:0.8rem;">${escapeHTML(getCategoryLabel(p.category))}</td>
-      <td data-label="Harga" style="font-family:var(--font-mono); font-weight:700; font-variant-numeric: tabular-nums;">${formatIDR(p.price)}</td>
-      <td data-label="Status Stok">
-        <span class="status-badge-step ${p.isAvailable !== false ? 'done' : 'muted'}">
-          ${p.isAvailable !== false ? 'Tersedia' : 'Habis'}
-        </span>
-      </td>
-      <td data-label="Aksi">
-        <div class="admin-table-actions">
-          <button type="button" class="btn-secondary btn-admin-sm" data-action="admin-adjust-stock" data-product-id="${escapeHTML(p.id)}">Atur stok</button>
-          <button type="button" class="btn-secondary btn-admin-sm" data-action="admin-edit-product" data-product-id="${escapeHTML(p.id)}">Edit</button>
-          <button type="button" class="btn-secondary btn-admin-sm" data-action="admin-toggle-product" data-product-id="${escapeHTML(p.id)}">
-            ${p.isAvailable !== false ? 'Set Habis' : 'Set Ready'}
-          </button>
-          <button type="button" class="btn-secondary btn-admin-sm" style="color:var(--status-danger);" data-action="admin-delete-product" data-product-id="${escapeHTML(p.id)}">Hapus</button>
-        </div>
-      </td>
-    </tr>
-  `;
-  }).join('');
-}
-
-export function syncProductCategoryOptions(preferredValue = '') {
-  const select = document.getElementById('new-prod-category');
-  if (!select || typeof document?.createElement !== 'function' || typeof select.appendChild !== 'function') return;
-  const previous = preferredValue || select.value || 'makanan';
-  const categories = getAllCategories(getCatalogProducts(), getSettings().store?.categories);
-  select.innerHTML = '';
-  categories.forEach((cat) => {
-    const opt = document.createElement('option');
-    opt.value = cat.id;
-    opt.textContent = cat.label;
-    select.appendChild(opt);
-  });
-  if (categories.some((c) => c.id === previous)) {
-    select.value = previous;
-  } else if (categories.length) {
-    select.value = categories[0].id;
-  }
-}
-
-export function toggleCustomCategoryInput(forceOpen) {
-  const box = document.getElementById('admin-new-category-box');
-  const input = document.getElementById('admin-new-category-name');
-  if (!box) return;
-  const nextVisible = typeof forceOpen === 'boolean' ? forceOpen : box.hidden;
-  box.hidden = !nextVisible;
-  if (nextVisible) {
-    if (input) { input.value = ''; input.focus?.(); }
-  } else if (input) {
-    input.value = '';
-  }
-}
-
-export async function addCustomProductCategory() {
-  const input = document.getElementById('admin-new-category-name');
-  const label = String(input?.value ?? '').trim();
-  if (label.length < 2 || label.length > 36) {
-    showToast('Nama kategori baru harus 2 hingga 36 karakter.');
-    input?.focus?.();
-    return;
-  }
-  const id = normalizeCategorySlug(label);
-  if (!id || id === 'semua') {
-    showToast('Gunakan huruf atau angka untuk nama kategori.');
-    input?.focus?.();
-    return;
-  }
-  const settings = getSettings();
-  const existing = getAllCategories(getCatalogProducts(), settings.store?.categories);
-  if (existing.some((c) => c.id === id)) {
-    syncProductCategoryOptions(id);
-    toggleCustomCategoryInput(false);
-    showToast(`Kategori "${existing.find((c) => c.id === id).label}" dipilih.`);
-    return;
-  }
-  try {
-    const nextCustom = setCustomCategories([...(settings.store?.categories || []), { id, label }]);
-    await saveSharedSettings((s) => ({ ...s, store: { ...s.store, categories: nextCustom } }));
-    syncProductCategoryOptions(id);
-    renderCategoryTabs();
-    toggleCustomCategoryInput(false);
-    showToast(`Kategori "${label}" berhasil ditambahkan.`);
-  } catch (error) {
-    showToast(error.message);
-  }
-}
-
-function resetProductFormFields() {
-  for (const id of ['new-prod-name', 'new-prod-price', 'new-prod-tag', 'new-prod-image', 'new-prod-desc', 'new-prod-story']) {
-    const el = document.getElementById(id);
-    if (el) el.value = '';
-  }
-  syncProductCategoryOptions('makanan');
-  toggleCustomCategoryInput(false);
-  const shipCheckbox = document.getElementById('new-prod-requires-shipping');
-  if (shipCheckbox) shipCheckbox.checked = true;
-}
-
-export function toggleAddProductForm(forceOpen) {
-  const formBox = document.getElementById('admin-product-form-box');
-  if (!formBox) return;
-  const wasEditing = Boolean(state.editingProductId);
-  const nextVisible = typeof forceOpen === 'boolean'
-    ? forceOpen
-    : formBox.style.display === 'none';
-  formBox.style.display = nextVisible ? 'flex' : 'none';
-  if (nextVisible) syncProductCategoryOptions();
-  if (!nextVisible || forceOpen === undefined) {
-    state.editingProductId = null;
-    if (wasEditing || (forceOpen === undefined && nextVisible)) {
-      resetProductFormFields();
-    }
-    const title = document.getElementById('admin-product-form-title');
-    if (title) title.textContent = 'Tambah Produk Baru ke Toko';
-    const label = document.getElementById('admin-product-submit-label');
-    if (label) label.textContent = 'Simpan Produk Baru';
-  }
-}
-
-export function openProductEditForm(productId) {
-  const p = getCatalogProducts().find(p => p.id === productId);
-  if (!p) return;
-  state.editingProductId = productId;
-  toggleAddProductForm(true);
-
-  const nameInput = document.getElementById('new-prod-name');
-  const catSelect = document.getElementById('new-prod-category');
-  const priceInput = document.getElementById('new-prod-price');
-  const tagInput = document.getElementById('new-prod-tag');
-  const imgInput = document.getElementById('new-prod-image');
-  const descInput = document.getElementById('new-prod-desc');
-  const storyInput = document.getElementById('new-prod-story');
-  const shipCheckbox = document.getElementById('new-prod-requires-shipping');
-  const title = document.getElementById('admin-product-form-title');
-  const label = document.getElementById('admin-product-submit-label');
-
-  syncProductCategoryOptions(p.category || 'makanan');
-  if (nameInput) nameInput.value = p.name || '';
-  if (catSelect) catSelect.value = normalizeCategorySlug(p.category) || 'makanan';
-  if (priceInput) priceInput.value = p.price || '';
-  if (tagInput) tagInput.value = p.tags && p.tags[0] ? p.tags[0] : '';
-  if (imgInput) imgInput.value = p.image || '';
-  if (descInput) descInput.value = p.desc || '';
-  if (storyInput) storyInput.value = p.story || '';
-  if (shipCheckbox) shipCheckbox.checked = productRequiresShipping(p);
-  if (title) title.textContent = `Edit Produk: ${p.name}`;
-  if (label) label.textContent = 'Simpan Perubahan Produk';
-}
-
-export async function submitNewProduct(e) {
-  if (e && e.preventDefault) e.preventDefault();
-  sfx.playClick();
-
-  const name = String(document.getElementById('new-prod-name')?.value ?? '').trim();
-  const category = normalizeCategorySlug(document.getElementById('new-prod-category')?.value || 'makanan') || 'makanan';
-  const rawPrice = Number(document.getElementById('new-prod-price')?.value);
-  const price = rawPrice;
-  const tag = String(document.getElementById('new-prod-tag')?.value ?? '').trim();
-  let image = String(document.getElementById('new-prod-image')?.value ?? '').trim();
-  const desc = String(document.getElementById('new-prod-desc')?.value ?? '').trim() || 'Koleksi pilihan toko.';
-  const story = String(document.getElementById('new-prod-story')?.value ?? '').trim();
-  const shipCheckbox = document.getElementById('new-prod-requires-shipping');
-  const requiresShipping = shipCheckbox ? Boolean(shipCheckbox.checked) : category !== 'digital';
-
-  if (!name) {
-    showToast('Mohon isi nama produk terlebih dahulu.');
-    return;
-  }
-  if (!Number.isSafeInteger(price) || price < 1 || price > 1_000_000_000) {
-    showToast('Harga produk harus bilangan bulat antara Rp 1 hingga Rp 1.000.000.000.');
-    return;
-  }
-  if (image && !/^(https?:\/\/|\.\/|\/)/i.test(image)) {
-    showToast('URL foto produk harus diawali http://, https://, atau path lokal.');
-    return;
-  }
-
-  if (!image) {
-    const defaults = {
-      makanan: 'https://images.unsplash.com/photo-1544025162-d76694265947?auto=format&fit=crop&w=700&q=80',
-      minuman: 'https://images.unsplash.com/photo-1536256263959-770b48d82b0a?auto=format&fit=crop&w=700&q=80',
-      barang: 'https://images.unsplash.com/photo-1514432324607-a09d9b4aefdd?auto=format&fit=crop&w=700&q=80',
-      fashion: 'https://images.unsplash.com/photo-1596755094514-f87e34085b2c?auto=format&fit=crop&w=700&q=80',
-      gadget: 'https://images.unsplash.com/photo-1587829741301-dc798b83add3?auto=format&fit=crop&w=700&q=80',
-      digital: 'https://images.unsplash.com/photo-1549465220-1a8b9238cd48?auto=format&fit=crop&w=700&q=80'
-    };
-    image = defaults[category] || defaults.makanan;
-  }
-
-  try {
-  const list = getCatalogProducts();
-  if (state.editingProductId) {
-    const target = list.find((p) => p.id === state.editingProductId);
-    if (target) {
-      const invalidVariant = (target.variants || []).find((v) => !Number.isSafeInteger(v.delta) || price + v.delta < 0);
-      if (invalidVariant) {
-        showToast(`Harga baru membuat varian "${invalidVariant.label}" bernilai negatif.`);
-        return;
-      }
-      Object.assign(target, {
-        name,
-        category,
-        requiresShipping,
-        price,
-        tags: tag ? [tag] : target.tags,
-        desc,
-        story: story || target.story || desc,
-        image
-      });
-      await publishProducts(list, { type: 'edit', id: target.id });
-      showToast(`Produk "${name}" berhasil diperbarui.`);
-    }
-  } else {
-    const newProd = {
-      id: `prod-custom-${Date.now()}`,
-      name,
-      category,
-      requiresShipping,
-      price,
-      tags: tag ? [tag] : ['Baru'],
-      desc,
-      story: story || desc,
-      image,
-      isAvailable: false,
-      stock: 0,
-      variants: [{ label: 'Standar Pilihan', delta: 0 }]
-    };
-    list.unshift(newProd);
-    await publishProducts(list, { type: 'create', id: newProd.id });
-    try {
-      await refreshInventoryStock();
-      await adjustInventoryStock(newProd.id, 0, getInventoryStock().revision);
-      showToast(`Produk "${name}" tersimpan dengan stok 0. Atur stok lalu Set Ready.`);
-    } catch (error) {
-      showToast(`Produk tersimpan tetapi stok belum diinisialisasi: ${error.message}. Gunakan Atur stok sebelum Set Ready.`);
-    }
-  }
-
-  toggleAddProductForm(false);
-  renderCategoryTabs();
-  refreshAdminDashboard();
-  renderCatalog();
-  updateCartUI();
-  } catch (error) { showToast(error.message); }
-}
-
-export async function toggleProductAvailability(productId) {
-  sfx.playClick();
-  const list = getCatalogProducts();
-  const p = list.find((item) => item.id === productId);
-  if (!p) return;
-  if (p.isAvailable === false) {
-    try { await refreshInventoryStock(); } catch (error) { showToast(error.message); return; }
-    if (!Object.hasOwn(getInventoryStock()?.products || {}, p.id)) { showToast('Inisialisasi stok melalui Atur stok terlebih dahulu.'); return; }
-  }
-  p.isAvailable = p.isAvailable === false ? true : false;
-  try { await publishProducts(list, { type: 'availability', id: p.id }); }
-  catch (error) { showToast(error.message); return; }
-  refreshAdminDashboard();
-  renderCatalog();
-  showToast(`Status "${p.name}": ${p.isAvailable ? 'Tersedia' : 'Habis'}`);
-}
-
-export async function deleteProduct(productId) {
-  const p = getProduct(productId);
-  if (!p) return;
-  if (!await showDialog(`Hapus produk "${p.name}" dari katalog toko?`, { kind: 'confirm' })) return;
-  sfx.playClick();
-  const list = getCatalogProducts().filter((item) => item.id !== productId);
-  try { await publishProducts(list, { type: 'delete', id: productId }); }
-  catch (error) { showToast(error.message); return; }
-  refreshAdminDashboard();
-  renderCatalog();
-  showToast(`Produk "${p.name}" dihapus.`);
-}
-
-export async function resetProductsToDefault() {
-  if (!await showDialog('Kembalikan seluruh katalog ke daftar produk awal bawaan?', { kind: 'confirm' })) return;
-  sfx.playClick();
-  try { await publishProducts(PRODUCTS.map(p => ({ ...p })), { type: 'reset' }); }
-  catch (error) { showToast(error.message); return; }
-  refreshAdminDashboard();
-  renderCatalog();
-  showToast('Katalog produk di-reset ke default.');
-}
-
-function snapshotQrisScanStatus() {
-  const el = document.getElementById('admin-qris-scan-status');
-  if (!el || el.style?.display === 'none' || !el.innerHTML) return null;
+function createAdminHost() {
   return {
-    display: el.style.display || 'block',
-    background: el.style.background || '',
-    color: el.style.color || '',
-    border: el.style.border || '',
-    html: el.innerHTML
+    state,
+    PRODUCTS,
+    STORAGE_KEY_ADMIN_SESSION,
+    overlays,
+    showDialog,
+    showToast,
+    sfx,
+    configuredWhatsApp,
+    formatProductStockLabel,
+    paymentMethodLabel,
+    renderCategoryTabs,
+    renderCatalog,
+    updateCartUI,
+    updateOrderTrackerDockUI,
+    updateStorefrontStatus,
+    handlePaymentCancelled,
+    openAdminLoginModal,
+    closeAdminLoginModal,
+    triggerPaymentAlert
   };
 }
 
-function clearQrisScanStatus() {
-  const el = document.getElementById('admin-qris-scan-status');
-  if (!el) return;
-  el.style.display = 'none';
-  el.innerHTML = '';
-}
-
-function renderAdminPaymentsSection({ force = false } = {}) {
-  const section = document.getElementById('admin-section-payments');
-  if (!section) return;
-  const settings = getSettings();
-  const activePayload = settings.qris.payload || DEMO_STATIC_QRIS;
-  const uniqueCodeEnabled = Boolean(settings.qris.uniqueCodeEnabled);
-  const webhookUrl = `${typeof window !== 'undefined' && window.location?.origin ? window.location.origin : ''}/api/qris-webhook`;
-  const nextSignature = JSON.stringify({
-    payload: activePayload,
-    history: (settings.qris.history || []).map((h) => h.payload),
-    storeName: settings.store.name || '',
-    uniqueCodeEnabled
-  });
-  if (!force && section.innerHTML && section.dataset?.qrisSignature === nextSignature) return;
-
-  const prevScanStatus = snapshotQrisScanStatus();
-  const desc = describeQRIS(activePayload);
-  const val = validateQRIS(activePayload);
-
-  section.innerHTML = `
-    <div class="admin-section-heading">
-      <div>
-        <h3 id="admin-payments-title">Kelola QRIS Toko (Upload Foto / Statis ke Dinamis)</h3>
-        <p>Unggah foto atau poster QRIS merchant Anda (GoPay Merchant, BCA, Mandiri, ShopeePay, DANA, dsb). Sistem otomatis memindai QR, memverifikasi checksum, dan mengubahnya menjadi QRIS Dinamis yang mengunci nominal tagihan otomatis di scanner pembeli.</p>
-      </div>
-    </div>
-
-    <div class="admin-settings-grid">
-      <!-- Active QRIS Status Card -->
-      <section class="admin-settings-card">
-        <h4 style="margin-bottom:4px;">${escapeHTML(desc.merchantName || settings.store.name)}</h4>
-        <div style="font-family:var(--font-mono); font-size:0.78rem; color:var(--ink-secondary); margin:6px 0 14px; line-height:1.6;">
-          NMID: <strong>${escapeHTML(desc.nmid || 'ID1026533086801')}</strong><br>
-          Kota: <strong>${escapeHTML(desc.city || 'JAKARTA BARAT')}</strong><br>
-          Acquirer: <strong>${escapeHTML(desc.acquirer || 'QRIS NASIONAL')}</strong><br>
-          Status Checksum: <span style="color:${val.ok ? 'var(--status-success)' : 'var(--status-danger)'}; font-weight:700;">${val.ok ? 'Valid (CRC OK)' : 'Rusak'}</span>
-        </div>
-        <div style="background:#ffffff; padding:12px; border-radius:8px; display:inline-block; border:1px solid var(--border-hairline); box-shadow:0 2px 8px rgba(0,0,0,0.06); text-align:center;">
-          ${renderQRCodeSVG(activePayload, { label: 'Preview QRIS Toko', size: 180 })}
-          <span style="display:block; font-size:0.75rem; color:var(--ink-secondary); margin-top:8px;">Kode QRIS Toko Siap Digunakan</span>
-        </div>
-        <div style="margin-top:12px; font-size:0.78rem; color:var(--brand-forest); background:rgba(46,69,50,0.08); padding:8px 12px; border-radius:6px; line-height:1.4;">
-          <strong>QRIS dinamis aktif:</strong> Nominal tagihan disertakan dalam kode QRIS saat checkout.
-        </div>
-      </section>
-
-      <!-- Update QRIS Card -->
-      <section class="admin-settings-card">
-        <h4>1. Upload Foto / Poster QRIS Baru</h4>
-        <p style="font-size:0.8rem; color:var(--ink-secondary); margin-bottom:12px;">
-          Punya poster atau screenshot QRIS dari GoPay Merchant / m-Banking? Upload langsung fotonya di sini:
-        </p>
-
-        <!-- Drag & Drop Zone -->
-        <div id="admin-qris-dropzone" class="qris-upload-dropzone" ondragover="window.handleQRISDragOver(event)" ondragleave="window.handleQRISDragLeave(event)" ondrop="window.handleQRISDrop(event)">
-          <div class="upload-icon-circle">
-            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
-              <rect x="3" y="3" width="18" height="18" rx="2" ry="2"/>
-              <circle cx="8.5" cy="8.5" r="1.5"/>
-              <polyline points="21 15 16 10 5 21"/>
-            </svg>
-          </div>
-          <strong style="display:block; font-size:0.88rem; margin-top:8px; color:var(--ink-primary);">Klik atau Seret Foto QRIS ke Sini</strong>
-          <p style="font-size:0.78rem; color:var(--ink-secondary); margin:4px 0 10px;">Format: PNG, JPG, JPEG, atau WebP</p>
-          <button type="button" id="admin-qris-upload-btn" class="btn-primary" onclick="window.triggerQRISUpload()">Pilih File Gambar</button>
-          <input type="file" id="admin-qris-file-input" aria-label="Foto QRIS" accept="image/*" hidden onchange="window.handleQRISImageUpload(event)" />
-        </div>
-        <div id="admin-qris-scan-status" role="status" style="display:none; padding:8px 12px; border-radius:6px; font-size:0.8rem; margin-bottom:12px;"></div>
-
-        <!-- Manual String Option -->
-        <div style="border-top:1px dashed var(--border-hairline); padding-top:12px; margin-top:8px;">
-          <h4 style="font-size:0.88rem;">2. Atau Tempel String EMVCo QRIS Manual</h4>
-          <p style="font-size:0.78rem; color:var(--ink-secondary); margin-bottom:6px;">Jika Anda memiliki salinan teks string QRIS (diawali <code>000201...</code>):</p>
-          <textarea id="admin-custom-qris-input" class="config-textarea" rows="3" placeholder="000201010211...">${escapeHTML(activePayload)}</textarea>
-          <div style="display:flex; gap:8px; margin-top:10px; flex-wrap:wrap;">
-            <button type="button" id="admin-apply-qris-btn" class="btn-primary btn-admin-sm" onclick="window.adminApplyCustomQRIS()">Terapkan String QRIS</button>
-            <button type="button" id="admin-reset-qris-btn" class="btn-secondary btn-admin-sm" onclick="window.adminResetQRISDefault()">Gunakan QRIS Demo</button>
-          </div>
-        </div>
-
-        ${settings.qris.history && settings.qris.history.length > 0 ? `
-          <div style="margin-top:14px; border-top:1px dashed var(--border-hairline); padding-top:8px;">
-            <small style="color:var(--ink-secondary); display:block; margin-bottom:6px; font-weight:600;">Riwayat QRIS Sebelumnya:</small>
-            <div style="display:flex; gap:6px; flex-wrap:wrap;">
-              ${settings.qris.history.map((h, idx) => `
-                <button type="button" class="btn-secondary btn-admin-sm" data-action="admin-restore-qris" data-qris-payload="${escapeHTML(h.payload)}">
-                  Pulihkan #${idx + 1} (${formatDateTime(h.replacedAt)})
-                </button>
-              `).join('')}
-            </div>
-          </div>
-        ` : ''}
-      </section>
-
-      <!-- GoPay Merchant Webhook Auto-Verification Card -->
-      <section class="admin-settings-card webhook-guide-card" style="grid-column: 1 / -1;">
-        <div style="display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap;">
-          <h4 style="margin:0;">3. Konfirmasi Lunas Otomatis dari Notifikasi HP Merchant</h4>
-          <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
-            <span id="admin-webhook-status-badge" class="status-badge-step muted">Memeriksa status webhook server...</span>
-            <button type="button" class="btn-secondary btn-admin-sm" onclick="window.checkWebhookStatus({ manual: true })">Cek Log Webhook</button>
-          </div>
-        </div>
-        <p style="font-size:0.8rem; color:var(--ink-secondary); line-height:1.5; margin:0;">
-          Tetap gunakan QRIS GoPay Merchant Anda sendiri tanpa penyedia gateway lain. Saat HP kasir menerima notifikasi dana masuk dari <strong>GoPay Merchant</strong>, aplikasi penerus notifikasi (seperti MacroDroid di Android) mengirim nominal masuk ke endpoint aman di bawah ini agar pesanan langsung berstatus Lunas dan struk terbuka otomatis di HP pembeli.
-        </p>
-
-        <label class="webhook-toggle-row" for="admin-unique-code-toggle">
-          <input type="checkbox" id="admin-unique-code-toggle" ${uniqueCodeEnabled ? 'checked' : ''} onchange="window.toggleUniqueCodeSetting(this.checked)" />
-          <div>
-            <strong style="display:block; font-size:0.84rem; color:var(--ink-primary);">Aktifkan kode unik 3 digit (Rp 101 sampai Rp 999)</strong>
-            <span style="display:block; font-size:0.76rem; color:var(--ink-secondary); line-height:1.45;">
-              Menambahkan angka unik ke total tagihan QRIS tiap pesanan aktif agar dua pembeli dengan nominal belanja sama tidak pernah tertukar saat diverifikasi oleh webhook GoPay Merchant.
-            </span>
-          </div>
-        </label>
-
-        <div id="admin-webhook-activity-list" style="font-size:0.76rem; color:var(--ink-secondary); background:var(--surface-cream, #FAF7F2); border:1px solid var(--border-hairline); border-radius:8px; padding:10px 12px;"></div>
-
-        <div style="font-size:0.78rem; color:var(--ink-secondary); line-height:1.6;">
-          <strong style="color:var(--ink-primary); display:block; margin-bottom:4px;">Langkah singkat di HP Android kasir:</strong>
-          <div>1. Pasang env <code>QRIS_WEBHOOK_SECRET</code> di pengaturan proyek Vercel lalu redeploy.</div>
-          <div>2. Di MacroDroid (Android), buat Pemicu: <em>Notifikasi Diterima</em> dari aplikasi <strong>GoPay Merchant</strong> (isi filter Berisi: <code>Rp</code>).</div>
-          <div>3. Buat Tindakan: <em>Permintaan HTTP (POST)</em> ke URL:</div>
-          <div class="webhook-code-box" style="margin:6px 0;">${escapeHTML(webhookUrl)}</div>
-          <div>4. Di tab <em>Parameter header</em> tambah <code>X-Webhook-Secret: &lt;QRIS_WEBHOOK_SECRET&gt;</code>. Di tab <em>Badan konten</em>, pilih Tipe konten <code>text/plain</code> dan isi <code>[not_title] [notification]</code> (atau JSON <code>{"title":"[not_title]","text":"[notification]"}</code>). Jika HP kasir belum disambungkan, admin tetap dapat menekan <strong>Konfirmasi Lunas</strong> sekali ketuk di tab Pesanan.</div>
-        </div>
-      </section>
-    </div>
-  `;
-  renderWebhookStatusBadge();
-  if (section.dataset) section.dataset.qrisSignature = nextSignature;
-  if (prevScanStatus) {
-    const nextStatusEl = document.getElementById('admin-qris-scan-status');
-    if (nextStatusEl) {
-      nextStatusEl.style.display = prevScanStatus.display;
-      nextStatusEl.style.background = prevScanStatus.background;
-      nextStatusEl.style.color = prevScanStatus.color;
-      nextStatusEl.style.border = prevScanStatus.border;
-      nextStatusEl.innerHTML = prevScanStatus.html;
-    }
+export async function ensureAdminUI() {
+  const host = createAdminHost();
+  if (adminModule) {
+    adminModule.bindAdminHost(host);
+    return adminModule;
   }
-}
-
-export function triggerQRISUpload() {
-  const fileInput = document.getElementById('admin-qris-file-input');
-  if (fileInput) fileInput.click();
-}
-
-export function handleQRISDragOver(event) {
-  event.preventDefault();
-  const zone = document.getElementById('admin-qris-dropzone');
-  if (zone) zone.classList.add('drag-active');
-}
-
-export function handleQRISDragLeave(event) {
-  event.preventDefault();
-  const zone = document.getElementById('admin-qris-dropzone');
-  if (zone) zone.classList.remove('drag-active');
-}
-
-export function handleQRISDrop(event) {
-  event.preventDefault();
-  const zone = document.getElementById('admin-qris-dropzone');
-  if (zone) zone.classList.remove('drag-active');
-  if (event.dataTransfer && event.dataTransfer.files && event.dataTransfer.files[0]) {
-    processQRISFile(event.dataTransfer.files[0]);
+  if (!adminModulePromise) {
+    const metaUrl = import.meta.url || "";
+    const basePath = metaUrl.split("?")[0];
+    const query = metaUrl.includes("?") ? `?${metaUrl.split("?")[1]}` : "";
+    const target = basePath.endsWith(".min.js")
+      ? "./admin-ui.min.js?v=20261116-v32"
+      : `./admin-ui.js${query}`;
+    adminModulePromise = import(target).then((mod) => {
+      adminModule = mod;
+      return mod;
+    }).catch((err) => {
+      adminModulePromise = null;
+      throw err;
+    });
   }
+  const mod = await adminModulePromise;
+  mod.bindAdminHost(host);
+  return mod;
 }
 
-function setQrisButtonsBusy(busy, activeBtn = null, activeLabel = 'Menerapkan...') {
-  const buttons = [
-    document.getElementById('admin-qris-upload-btn'),
-    document.getElementById('admin-apply-qris-btn'),
-    document.getElementById('admin-reset-qris-btn'),
-    ...Array.from(document.querySelectorAll?.('[data-action="admin-restore-qris"]') || [])
-  ].filter(Boolean);
-  for (const btn of buttons) {
-    if (busy) {
-      if (!btn.dataset.idleLabel) btn.dataset.idleLabel = btn.textContent || '';
-      btn.disabled = true;
-      btn.setAttribute?.('aria-busy', 'true');
-      if (btn === activeBtn) btn.textContent = activeLabel;
-    } else {
-      btn.disabled = false;
-      btn.removeAttribute?.('aria-busy');
-      if (btn.dataset.idleLabel) btn.textContent = btn.dataset.idleLabel;
-    }
-  }
+function withAdminSync(fnName, ...args) {
+  if (adminModule && typeof adminModule[fnName] === "function") return adminModule[fnName](...args);
+  ensureAdminUI().then((m) => m[fnName]?.(...args)).catch(() => {});
+  return undefined;
 }
 
-function setQrisScanBanner(tone, content, { textOnly = false } = {}) {
-  const statusEl = document.getElementById('admin-qris-scan-status');
-  if (!statusEl) return;
-  const tones = {
-    info: { background: '#EFF6FF', color: '#1D4ED8', border: '1px solid #BFDBFE' },
-    error: { background: '#FEE2E2', color: '#B91C1C', border: '1px solid #FCA5A5' },
-    success: { background: 'var(--status-success-bg)', color: 'var(--status-success)', border: '1px solid #B7E4C7' }
-  };
-  const style = tones[tone] || tones.info;
-  statusEl.style.display = 'block';
-  statusEl.style.background = style.background;
-  statusEl.style.color = style.color;
-  statusEl.style.border = style.border;
-  if (textOnly) statusEl.textContent = content;
-  else statusEl.innerHTML = content;
+function withAdminAsync(fnName, ...args) {
+  return ensureAdminUI().then((m) => m[fnName](...args));
 }
 
-async function applyQRISUpdate(val, { sourceBtn = null, activeLabel = 'Menerapkan...', statusHtml = '', toastMessage = 'QRIS baru berhasil diterapkan ke toko.' } = {}) {
-  clearQrisScanStatus();
-  setQrisButtonsBusy(true, sourceBtn, activeLabel);
-  try {
-    await replaceQRIS(val.payload, val.info || {});
-    if (statusHtml) setQrisScanBanner('success', statusHtml);
-    // Force-refresh payment panel right away even while focus stays inside #admin-section-payments.
-    renderAdminPaymentsSection({ force: true });
-    sfx.playSuccess();
-    refreshAdminDashboard();
-    showToast(toastMessage);
-    return true;
-  } catch (error) {
-    showToast(error.message);
-    return false;
-  } finally {
-    setQrisButtonsBusy(false);
-  }
-}
-
-export function handleQRISImageUpload(event) {
-  const file = event.target && event.target.files && event.target.files[0];
-  if (event.target) event.target.value = '';
-  if (file) {
-    processQRISFile(file);
-  }
-}
-
-export async function processQRISFile(file) {
-  const uploadBtn = document.getElementById('admin-qris-upload-btn');
-  setQrisScanBanner('info', `Sedang memindai gambar <strong>${escapeHTML(file.name)}</strong>...`);
-  setQrisButtonsBusy(true, uploadBtn, 'Memindai...');
-  sfx.playClick();
-  await new Promise((resolve) => setTimeout(resolve, 0));
-
-  try {
-    const rawPayload = await scanQRISFromImageFile(file);
-    if (!rawPayload) {
-      setQrisScanBanner('error', 'Kode QR tidak terdeteksi dari foto ini. Pastikan foto QRIS jelas, tidak buram, dan tidak terpotong.');
-      showToast('Gambar QRIS tidak dapat dideteksi.');
-      return;
-    }
-
-    const val = validateQRIS(rawPayload);
-    if (!val.ok) {
-      setQrisScanBanner('error', `Kode QR terdeteksi namun struktur QRIS tidak valid: ${val.errors.join(', ')}`, { textOnly: true });
-      showToast('QRIS tidak valid: ' + val.errors[0]);
-      return;
-    }
-
-    setQrisScanBanner('info', `QRIS <strong>${escapeHTML(val.info?.merchantName || 'Toko')}</strong> valid (CRC OK). Menyimpan &amp; menerapkan ke toko...`);
-    setQrisButtonsBusy(true, uploadBtn, 'Menyimpan...');
-    await replaceQRIS(val.payload, val.info || {});
-    setQrisScanBanner('success', `QRIS <strong>${escapeHTML(val.info?.merchantName || 'Toko')}</strong> valid (CRC OK) dan langsung aktif.`);
-    // Force-refresh immediately because focus stays on the upload button inside #admin-section-payments.
-    renderAdminPaymentsSection({ force: true });
-    sfx.playSuccess();
-    refreshAdminDashboard();
-    showToast(`QRIS ${val.info.merchantName || 'Toko'} berhasil diperbarui.`);
-  } catch (err) {
-    console.error('QR decode error:', err);
-    setQrisScanBanner('error', `Gagal memproses gambar: ${escapeHTML(err.message)}`);
-    showToast('Gagal memproses gambar: ' + err.message);
-  } finally {
-    setQrisButtonsBusy(false);
-  }
-}
-
-export async function adminApplyCustomQRIS() {
-  const input = document.getElementById('admin-custom-qris-input');
-  if (!input) return;
-  const str = input.value.trim();
-  const val = validateQRIS(str);
-  if (!val.ok) {
-    await showDialog(`String QRIS tidak valid:\n${val.errors.join('\n')}`);
-    return;
-  }
-  await applyQRISUpdate(val, {
-    sourceBtn: document.getElementById('admin-apply-qris-btn'),
-    activeLabel: 'Menerapkan...',
-    statusHtml: `QRIS <strong>${escapeHTML(val.info?.merchantName || 'Toko')}</strong> berhasil diterapkan dan langsung aktif.`,
-    toastMessage: 'QRIS baru berhasil diterapkan ke toko.'
-  });
-}
-
-export async function adminRestoreQRIS(payload, triggerEl = null) {
-  const val = validateQRIS(payload);
-  if (!val.ok) return;
-  await applyQRISUpdate(val, {
-    sourceBtn: triggerEl,
-    activeLabel: 'Memulihkan...',
-    statusHtml: `QRIS riwayat <strong>${escapeHTML(val.info?.merchantName || 'Toko')}</strong> dipulihkan dan langsung aktif.`,
-    toastMessage: 'QRIS riwayat berhasil dipulihkan.'
-  });
-}
-
-export async function adminResetQRISDefault() {
-  await applyQRISUpdate(
-    { ok: true, payload: DEMO_STATIC_QRIS, info: { merchantName: 'Atelier Nusantara' } },
-    {
-      sourceBtn: document.getElementById('admin-reset-qris-btn'),
-      activeLabel: 'Mereset...',
-      statusHtml: 'QRIS demo default diaktifkan kembali.',
-      toastMessage: 'QRIS di-reset ke default demo.'
-    }
-  );
-}
-
-export async function saveAdminStorefrontSetting(key) {
-  try {
-  if (key === 'merchantWhatsApp') {
-    const input = document.getElementById('admin-storefront-whatsapp');
-    const whatsapp = configuredWhatsApp(input?.value.trim() || '');
-    if (!whatsapp) {
-      showToast('Isi nomor WhatsApp Indonesia yang valid, diawali 08 atau 62.');
-      return;
-    }
-    await saveSharedSettings((s) => ({ ...s, store: { ...s.store, whatsapp } }));
-    updateStorefrontStatus();
-    storefrontDirtyDomains.merchantWhatsApp = false;
-    storefrontBaselines.merchantWhatsApp = null;
-    showToast('Nomor WhatsApp storefront berhasil diperbarui.');
-  } else if (key === 'availability') {
-    const hours = document.getElementById('admin-storefront-hours')?.value.trim();
-    const isOpen = document.getElementById('admin-storefront-is-open')?.checked;
-    if (!hours) {
-      showToast('Jam operasional wajib diisi.');
-      return;
-    }
-    await saveSharedSettings((s) => ({ ...s, store: { ...s.store, hours, isOpen } }));
-    updateStorefrontStatus();
-    storefrontDirtyDomains.availability = false;
-    storefrontBaselines.availability = null;
-    showToast('Ketersediaan toko berhasil disimpan.');
-  } else if (key === 'shipping') {
-    const shippingEnabled = Boolean(document.getElementById('admin-storefront-shipping-enabled')?.checked);
-    const pickupEnabled = Boolean(document.getElementById('admin-storefront-pickup-enabled')?.checked);
-    await saveSharedSettings((s) => ({ ...s, store: { ...s.store, shippingEnabled, pickupEnabled } }));
-    storefrontDirtyDomains.shipping = false;
-    storefrontBaselines.shipping = null;
-    updateCartUI();
-    showToast('Pengaturan kurir & pengambilan berhasil disimpan.');
-  }
-  refreshAdminDashboard();
-  } catch (error) { showToast(error.message); }
-}
-
-export function exportOrdersCSV() {
-  const orders = getAdminOrders();
-  if (orders.length === 0) {
-    showToast('Belum ada pesanan untuk diekspor.');
-    return;
-  }
-  sfx.playSuccess();
-
-  let csv = 'Invoice,Tanggal,Status,Nama Pemesan,WhatsApp,Pengiriman,Alamat,Item Ringkasan,Total (Rp)\n';
-  orders.forEach((o) => {
-    const items = o.items.map((i) => `${i.name} (x${i.qty})`).join('; ');
-    const escapeCsv = (str) => `"${String(str || '').replace(/"/g, '""')}"`;
-    csv += [
-      escapeCsv(o.invoice),
-      escapeCsv(formatDateTime(o.createdAt)),
-      escapeCsv(statusLabel(o.status)),
-      escapeCsv(o.customer.name || 'Pelanggan Umum'),
-      escapeCsv(o.customer.phone || '-'),
-      escapeCsv(o.shipping?.name || 'Ambil di Toko'),
-      escapeCsv(o.customer.address || '-'),
-      escapeCsv(items),
-      o.totals.total
-    ].join(',') + '\n';
-  });
-
-  const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = `pesanan_atelier_nusantara_${Date.now()}.csv`;
-  document.body.appendChild(a);
-  a.click();
-  document.body.removeChild(a);
-  URL.revokeObjectURL(url);
-  showToast('File CSV pesanan berhasil diunduh.');
-}
-
-export function requestNotificationPermission() {
-  if (!('Notification' in window)) {
-    showToast('Browser ini tidak mendukung Web Notifications.');
-    return;
-  }
-  Notification.requestPermission().then((perm) => {
-    if (perm === 'granted') {
-      sfx.playCashChime();
-      showToast('Notifikasi aktif. Anda akan menerima peringatan saat pesanan dibayar.');
-      triggerPaymentAlert({ invoice: 'NOTIF-TEST', totals: { total: 50000 }, customer: { name: 'Tes Notifikasi' } });
-    } else {
-      showToast('Izin notifikasi tidak diberikan.');
-    }
-  });
-}
-
-export function testNotificationSound() {
-  sfx.playCashChime();
-  if (navigator.vibrate) {
-    try { navigator.vibrate([200, 100, 200, 100, 400]); } catch {}
-  }
-  showToast('Memutar bunyi kasir.');
-}
+export const submitAdminLogin = (event) => withAdminAsync("submitAdminLogin", event);
+export const logoutAdminSession = () => withAdminSync("logoutAdminSession");
+export const retryAdminOrdersSync = () => withAdminAsync("retryAdminOrdersSync");
+export const openAdminDashboardModal = () => withAdminSync("openAdminDashboardModal");
+export const closeAdminDashboardModal = () => withAdminSync("closeAdminDashboardModal");
+export const switchAdminSection = (sectionName) => withAdminSync("switchAdminSection", sectionName);
+export const checkWebhookStatus = (opts) => withAdminAsync("checkWebhookStatus", opts);
+export const toggleUniqueCodeSetting = (enabled) => withAdminAsync("toggleUniqueCodeSetting", enabled);
+export const dismissAdminAlert = () => withAdminSync("dismissAdminAlert");
+export const openOrdersFromAlert = () => withAdminSync("openOrdersFromAlert");
+export const refreshAdminDashboard = () => withAdminSync("refreshAdminDashboard");
+export const syncProductCategoryOptions = (preferredValue) => withAdminSync("syncProductCategoryOptions", preferredValue);
+export const toggleCustomCategoryInput = (forceOpen) => withAdminSync("toggleCustomCategoryInput", forceOpen);
+export const addCustomProductCategory = () => withAdminAsync("addCustomProductCategory");
+export const toggleAddProductForm = (forceOpen) => withAdminSync("toggleAddProductForm", forceOpen);
+export const openProductEditForm = (productId) => withAdminSync("openProductEditForm", productId);
+export const submitNewProduct = (e) => withAdminAsync("submitNewProduct", e);
+export const toggleProductAvailability = (productId) => withAdminAsync("toggleProductAvailability", productId);
+export const deleteProduct = (productId) => withAdminAsync("deleteProduct", productId);
+export const resetProductsToDefault = () => withAdminAsync("resetProductsToDefault");
+export const adminConfirmPayment = (orderId) => withAdminAsync("adminConfirmPayment", orderId);
+export const adminAdvanceOrderStatus = (invoice) => withAdminAsync("adminAdvanceOrderStatus", invoice);
+export const adminCancelOrder = (orderId) => withAdminAsync("adminCancelOrder", orderId);
+export const adminAdjustStock = (productId) => withAdminAsync("adminAdjustStock", productId);
+export const triggerQRISUpload = () => withAdminSync("triggerQRISUpload");
+export const handleQRISDragOver = (event) => withAdminSync("handleQRISDragOver", event);
+export const handleQRISDragLeave = (event) => withAdminSync("handleQRISDragLeave", event);
+export const handleQRISDrop = (event) => withAdminSync("handleQRISDrop", event);
+export const handleQRISImageUpload = (event) => withAdminSync("handleQRISImageUpload", event);
+export const processQRISFile = (file) => withAdminAsync("processQRISFile", file);
+export const adminApplyCustomQRIS = () => withAdminAsync("adminApplyCustomQRIS");
+export const adminRestoreQRIS = (payload, triggerEl) => withAdminAsync("adminRestoreQRIS", payload, triggerEl);
+export const adminResetQRISDefault = () => withAdminAsync("adminResetQRISDefault");
+export const saveAdminStorefrontSetting = (key) => withAdminAsync("saveAdminStorefrontSetting", key);
+export const exportOrdersCSV = () => withAdminSync("exportOrdersCSV");
+export const requestNotificationPermission = () => withAdminSync("requestNotificationPermission");
+export const testNotificationSound = () => withAdminSync("testNotificationSound");
 
 export function triggerPaymentAlert(order) {
   sfx.playCashChime();
   if (navigator.vibrate) {
-    try { navigator.vibrate([200, 100, 200, 100, 400]); } catch {}
+    try { navigator.vibrate([200, 100, 200, 100, 400]); } catch { }
   }
 
   const title = `Pembayaran diterima`;
@@ -3323,7 +2133,7 @@ export function triggerPaymentAlert(order) {
   if ('Notification' in window && Notification.permission === 'granted') {
     try {
       new Notification(title, { body, icon: './assets/notification-icon.svg', tag: order.invoice });
-    } catch {}
+    } catch { }
   }
 }
 
@@ -3368,17 +2178,6 @@ export function initEventBindings() {
   initEventBindings._bound = true;
   // Category tabs
   document.querySelectorAll('.category-tabs .tab-btn').forEach((btn) => bindCategoryTabButton(btn));
-
-  // Auto-sync shipping checkbox default when selecting digital vs physical category for new products
-  const newProdCatSelect = document.getElementById('new-prod-category');
-  const newProdShipCheckbox = document.getElementById('new-prod-requires-shipping');
-  if (newProdCatSelect && newProdShipCheckbox) {
-    newProdCatSelect.addEventListener?.('change', () => {
-      if (!state.editingProductId) {
-        newProdShipCheckbox.checked = newProdCatSelect.value !== 'digital';
-      }
-    });
-  }
 
   // Search
   const searchInput = document.getElementById('search-input');
@@ -3441,14 +2240,41 @@ export function initEventBindings() {
     });
   });
 
-  // Track per-card storefront drafts so saving or polling never clobbers the other card
+  // Track per-card storefront drafts and delegated input/change/submit actions (zero inline handlers under CSP script-src 'self')
   const markStorefrontDirtyByTarget = (target) => {
-    const id = target?.id;
-    if (id === 'admin-storefront-whatsapp') storefrontDirtyDomains.merchantWhatsApp = true;
-    else if (id === 'admin-storefront-hours' || id === 'admin-storefront-is-open') storefrontDirtyDomains.availability = true;
+    if (target?.id) adminModule?.markStorefrontDirtyById?.(target.id);
   };
-  document.addEventListener('input', (e) => markStorefrontDirtyByTarget(e?.target));
-  document.addEventListener('change', (e) => markStorefrontDirtyByTarget(e?.target));
+  document.addEventListener('input', (e) => {
+    markStorefrontDirtyByTarget(e?.target);
+    const inputEl = e?.target?.closest?.('[data-input]');
+    if (inputEl && inputEl.dataset.input === 'updateCustomerInfo') {
+      updateCustomerInfo();
+    }
+  });
+  document.addEventListener('change', (e) => {
+    markStorefrontDirtyByTarget(e?.target);
+    const changeEl = e?.target?.closest?.('[data-change]');
+    if (!changeEl) return;
+    const action = changeEl.dataset.change;
+    if (action === 'handleQRISImageUpload') handleQRISImageUpload(e);
+    else if (action === 'toggleUniqueCodeSetting') toggleUniqueCodeSetting(Boolean(changeEl.checked));
+  });
+  document.addEventListener('submit', (e) => {
+    const formEl = e?.target?.closest?.('[data-submit]');
+    if (!formEl) return;
+    const action = formEl.dataset.submit;
+    if (action === 'submitAdminLogin') submitAdminLogin(e);
+    else if (action === 'submitNewProduct') submitNewProduct(e);
+  });
+  document.addEventListener('dragover', (e) => {
+    if (e?.target?.closest?.('#admin-qris-dropzone')) handleQRISDragOver(e);
+  });
+  document.addEventListener('dragleave', (e) => {
+    if (e?.target?.closest?.('#admin-qris-dropzone')) handleQRISDragLeave(e);
+  });
+  document.addEventListener('drop', (e) => {
+    if (e?.target?.closest?.('#admin-qris-dropzone')) handleQRISDrop(e);
+  });
 
   // Delegated dynamic actions (safe from apostrophes/quotes in IDs, variant labels, or QR payloads)
   document.addEventListener('click', (e) => {
@@ -3466,8 +2292,10 @@ export function initEventBindings() {
     const trigger = e.target && typeof e.target.closest === 'function' ? e.target.closest('[data-action]') : null;
     if (!trigger) return;
     const action = trigger.dataset.action;
-    if (action === 'quick-view') {
-      openQuickView(trigger.dataset.productId);
+    if (action === 'add-to-cart') {
+      addToCart(trigger.dataset.productId || featuredProductId, trigger.dataset.variant || '');
+    } else if (action === 'quick-view') {
+      openQuickView(trigger.dataset.productId, trigger.dataset.variant || '');
     } else if (action === 'update-qty') {
       updateQuantity(trigger.dataset.lineKey, Number(trigger.dataset.qty));
     } else if (action === 'select-variant') {
@@ -3476,6 +2304,95 @@ export function initEventBindings() {
       selectShippingMethod(trigger.dataset.shippingId);
     } else if (action === 'prompt-note') {
       promptNote(trigger.dataset.lineKey);
+    } else if (action === 'openCartDrawer') {
+      openCartDrawer();
+    } else if (action === 'closeCartDrawer') {
+      closeCartDrawer();
+    } else if (action === 'open-privacy-from-cart') {
+      e.preventDefault();
+      closeCartDrawer();
+      toggleFooterPrivacy(true);
+    } else if (action === 'applyVoucher') {
+      applyVoucher();
+    } else if (action === 'openCheckoutModal') {
+      openCheckoutModal();
+    } else if (action === 'closeCheckoutModal') {
+      closeCheckoutModal();
+    } else if (action === 'checkoutViaWhatsApp') {
+      checkoutViaWhatsApp();
+    } else if (action === 'restartExpiredOrder') {
+      restartExpiredOrder();
+    } else if (action === 'downloadQRISImage') {
+      downloadQRISImage();
+    } else if (action === 'sendOrderToWhatsApp') {
+      sendOrderToWhatsApp();
+    } else if (action === 'switchToQrisTab') {
+      document.querySelector('.payment-tabs [data-target="view-qris"]')?.click?.();
+    } else if (action === 'printThermalReceipt') {
+      printThermalReceipt();
+    } else if (action === 'shareReceiptWhatsApp') {
+      shareReceiptWhatsApp();
+    } else if (action === 'closeReceiptModal') {
+      closeReceiptModal();
+    } else if (action === 'closeQuickView') {
+      closeQuickView();
+    } else if (action === 'addQuickViewToCart') {
+      addQuickViewToCart();
+    } else if (action === 'openOrderTrackerModal') {
+      openOrderTrackerModal();
+    } else if (action === 'closeOrderTrackerModal') {
+      closeOrderTrackerModal();
+    } else if (action === 'clearActiveOrder') {
+      clearActiveOrder();
+    } else if (action === 'closeAdminLoginModal') {
+      closeAdminLoginModal();
+    } else if (action === 'logoutAdminSession') {
+      logoutAdminSession();
+    } else if (action === 'closeAdminDashboardModal') {
+      closeAdminDashboardModal();
+    } else if (action === 'switchAdminSection') {
+      switchAdminSection(trigger.dataset.adminSection);
+    } else if (action === 'toggleAddProductForm') {
+      const arg = trigger.dataset.arg;
+      toggleAddProductForm(arg === 'false' ? false : arg === 'true' ? true : undefined);
+    } else if (action === 'resetProductsToDefault') {
+      resetProductsToDefault();
+    } else if (action === 'toggleCustomCategoryInput') {
+      toggleCustomCategoryInput();
+    } else if (action === 'addCustomProductCategory') {
+      addCustomProductCategory();
+    } else if (action === 'saveAdminStorefrontSetting') {
+      saveAdminStorefrontSetting(trigger.dataset.setting);
+    } else if (action === 'exportOrdersCSV') {
+      exportOrdersCSV();
+    } else if (action === 'requestNotificationPermission') {
+      requestNotificationPermission();
+    } else if (action === 'testNotificationSound') {
+      testNotificationSound();
+    } else if (action === 'switchMobileTab') {
+      e.preventDefault();
+      switchMobileTab(trigger.dataset.tab || 'katalog');
+    } else if (action === 'focusMobileSearch') {
+      focusMobileSearch();
+    } else if (action === 'toggleFooterPrivacy') {
+      toggleFooterPrivacy();
+    } else if (action === 'closePrivacyAndFocusTrigger') {
+      toggleFooterPrivacy(false);
+      document.getElementById('footer-privacy-trigger')?.focus?.();
+    } else if (action === 'retryAdminOrdersSync') {
+      retryAdminOrdersSync();
+    } else if (action === 'openOrdersFromAlert') {
+      openOrdersFromAlert();
+    } else if (action === 'dismissAdminAlert') {
+      dismissAdminAlert();
+    } else if (action === 'triggerQRISUpload') {
+      triggerQRISUpload();
+    } else if (action === 'adminApplyCustomQRIS') {
+      adminApplyCustomQRIS();
+    } else if (action === 'adminResetQRISDefault') {
+      adminResetQRISDefault();
+    } else if (action === 'checkWebhookStatus') {
+      checkWebhookStatus({ manual: trigger.dataset.manual === 'true' });
     } else if (action === 'admin-confirm-payment') {
       adminConfirmPayment(trigger.dataset.orderId);
     } else if (action === 'admin-advance-order') {
@@ -3538,15 +2455,15 @@ export function initRealtimeSync() {
         renderCategoryTabs();
         updateCartUI();
         if (state.adminAuthenticated) {
-          syncProductCategoryOptions();
-          renderAdminProductsTable();
+          adminModule?.syncProductCategoryOptions?.();
+          adminModule?.renderAdminProductsTable?.();
         }
       } else if (change.domain === 'orders') {
         updateCartUI();
         updateOrderTrackerDockUI();
         if (state.adminAuthenticated) {
           if (change.remote && change.type !== 'admin-inventory') {
-            listInventoryOrders().then(() => refreshAdminDashboard()).catch(() => {});
+            listInventoryOrders().then(() => refreshAdminDashboard()).catch(() => { });
           } else {
             refreshAdminDashboard();
           }
@@ -3790,14 +2707,19 @@ function getVisibleProductCards(grid) {
   return list ? Array.from(list) : [];
 }
 
-function syncCategoryTabSlider(immediate = false) {
+function readCategoryTabRect() {
   const tabsContainer = document.querySelector?.('.category-tabs');
   const slider = document.getElementById?.('tab-active-slider');
   const activeBtn = tabsContainer?.querySelector?.('.tab-btn.active');
-  if (!tabsContainer || !slider || !activeBtn) return;
+  if (!tabsContainer || !slider || !activeBtn) return null;
   const left = activeBtn.offsetLeft || 0;
   const width = activeBtn.offsetWidth || 0;
-  if (!width) return;
+  return width ? { slider, left, width } : null;
+}
+
+function applyCategoryTabRect(rect, immediate = false) {
+  if (!rect || !rect.slider || !rect.width) return;
+  const { slider, left, width } = rect;
   if (!immediate && gsapReady && !isReducedMotion() && typeof window?.gsap?.to === 'function') {
     window.gsap.to(slider, { x: left, width, opacity: 1, duration: 0.32, ease: 'power3.out', overwrite: 'auto' });
   } else if (slider.style) {
@@ -3805,6 +2727,11 @@ function syncCategoryTabSlider(immediate = false) {
     slider.style.transform = `translate3d(${left}px, 0, 0)`;
     slider.style.opacity = '1';
   }
+}
+
+function syncCategoryTabSlider(immediate = false, preMeasuredRect = null) {
+  const rect = preMeasuredRect || readCategoryTabRect();
+  applyCategoryTabRect(rect, immediate);
 }
 
 function clearCatalogBatchTriggers() {
@@ -3860,7 +2787,16 @@ function splitKineticWords(el) {
   const snapshot = Array.from(el.childNodes || []).map((child) => child.cloneNode(true));
   el._kineticSnapshot = snapshot;
   el._kineticPrevAriaLabel = el.getAttribute?.('aria-label') ?? null;
-  el.setAttribute?.('aria-label', plainText);
+
+  // Use aria-label only on nameable heading/interactive elements; generic divs/spans use .sr-only text
+  const tagName = String(el.tagName || '').toUpperCase();
+  const explicitRole = String(el.getAttribute?.('role') || '').trim();
+  const allowsAriaLabel = /^H[1-6]$/.test(tagName) || tagName === 'A' || tagName === 'BUTTON' || Boolean(explicitRole);
+  if (allowsAriaLabel) {
+    el.setAttribute?.('aria-label', plainText);
+  } else {
+    el.removeAttribute?.('aria-label');
+  }
 
   const transformNode = (node) => {
     if (node.nodeType === Node.TEXT_NODE) {
@@ -3895,6 +2831,12 @@ function splitKineticWords(el) {
   };
 
   const rebuilt = [];
+  if (!allowsAriaLabel) {
+    const sr = document.createElement('span');
+    sr.className = 'sr-only';
+    sr.textContent = plainText;
+    rebuilt.push(sr);
+  }
   snapshot.forEach((child) => {
     transformNode(child).forEach((out) => rebuilt.push(out));
   });
@@ -3939,8 +2881,8 @@ function animateWordReveal(gsap, selector, scrollTriggerConfig, vars = {}) {
   const isScrub = Boolean(scrollTriggerConfig && scrollTriggerConfig.scrub !== undefined && scrollTriggerConfig.scrub !== false);
   const triggerCfg = scrollTriggerConfig
     ? (isScrub
-        ? scrollTriggerConfig
-        : { toggleActions: 'play none play none', ...scrollTriggerConfig })
+      ? scrollTriggerConfig
+      : { toggleActions: 'play none play none', ...scrollTriggerConfig })
     : undefined;
   const toVars = {
     yPercent: 0,
@@ -3959,7 +2901,7 @@ function animateWordReveal(gsap, selector, scrollTriggerConfig, vars = {}) {
   );
 }
 
-function setupHeroAntigravityField(gsap, ScrollTrigger, cleanups) {
+function setupHeroAntigravityField(gsap, ScrollTrigger, cleanups, preHeroRect = null) {
   const canvas = document.getElementById?.('hero-field-canvas');
   const hero = document.getElementById?.('hero');
   if (!canvas || !hero || typeof canvas.getContext !== 'function') return;
@@ -3976,9 +2918,10 @@ function setupHeroAntigravityField(gsap, ScrollTrigger, cleanups) {
   let scrollBoost = 0;
   let scrollDirection = 1;
   let heroScrollProgress = 0;
+  let lastDrawAt = 0;
 
-  const resize = () => {
-    const rect = hero.getBoundingClientRect?.() || { width: 1200, height: 680 };
+  const resize = (initialRect = null) => {
+    const rect = initialRect || hero.getBoundingClientRect?.() || { width: 1200, height: 680 };
     width = Math.max(320, Math.floor(rect.width || 1200));
     height = Math.max(360, Math.floor(rect.height || 680));
     dpr = Math.min(2, window.devicePixelRatio || 1);
@@ -3986,7 +2929,7 @@ function setupHeroAntigravityField(gsap, ScrollTrigger, cleanups) {
     canvas.height = Math.floor(height * dpr);
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   };
-  resize();
+  resize(preHeroRect);
 
   const palette = [
     '45, 72, 56',    // Matcha / Forest Sage
@@ -4001,6 +2944,7 @@ function setupHeroAntigravityField(gsap, ScrollTrigger, cleanups) {
     const angle = (idx / particleCount) * Math.PI * 2 + ringTier * 0.45;
     const isCapsule = idx % 5 !== 0;
     const color = palette[idx % palette.length];
+    const alpha = color === '29, 23, 19' ? 0.24 : (color === '163, 72, 37' ? 0.44 : 0.4);
     return {
       angle,
       radius: baseRadius,
@@ -4015,7 +2959,8 @@ function setupHeroAntigravityField(gsap, ScrollTrigger, cleanups) {
       tiltOffset: (idx % 7) * 0.22 - 0.65,
       phase: idx * 0.55,
       color,
-      alpha: color === '29, 23, 19' ? 0.24 : (color === '163, 72, 37' ? 0.44 : 0.4)
+      strokeStyle: `rgba(${color}, ${alpha})`,
+      dotStyle: `rgba(${color}, ${alpha + 0.08})`
     };
   });
 
@@ -4029,10 +2974,11 @@ function setupHeroAntigravityField(gsap, ScrollTrigger, cleanups) {
     pointerX = -9999;
     pointerY = -9999;
   };
+  const onResize = () => resize(null);
 
   hero.addEventListener?.('pointermove', onPointerMove, { passive: true });
   hero.addEventListener?.('pointerleave', onPointerLeave);
-  window.addEventListener?.('resize', resize, { passive: true });
+  window.addEventListener?.('resize', onResize, { passive: true });
 
   ScrollTrigger?.create?.({
     trigger: hero,
@@ -4057,13 +3003,21 @@ function setupHeroAntigravityField(gsap, ScrollTrigger, cleanups) {
 
   const tick = (_time, deltaRatio = 1) => {
     if (!active) return;
-    const step = Math.min(2.4, Math.max(0.4, deltaRatio));
+    const now = typeof performance !== 'undefined' ? performance.now() : Date.now();
+    const isIdle = pointerX < -9000 && scrollBoost < 0.04;
+    if (isIdle && lastDrawAt && now - lastDrawAt < 66) return;
+    const elapsedFrames = lastDrawAt ? Math.min(4.2, Math.max(0.5, (now - lastDrawAt) / 16.67)) : deltaRatio;
+    lastDrawAt = now;
+
+    const step = Math.min(4.2, Math.max(0.4, isIdle ? elapsedFrames : deltaRatio));
     ctx.clearRect(0, 0, width, height);
+    ctx.lineCap = 'round';
     scrollBoost *= 0.91;
 
     const originX = width * (width < 768 ? 0.52 : 0.56);
     const originY = height * 0.48;
     const radialSpread = 1 + heroScrollProgress * 0.48 + scrollBoost * 0.05;
+    const hasPointer = pointerX > -9000;
 
     for (let i = 0; i < particles.length; i++) {
       const p = particles[i];
@@ -4075,30 +3029,36 @@ function setupHeroAntigravityField(gsap, ScrollTrigger, cleanups) {
       const anchorX = originX + Math.cos(p.angle) * r * 1.18;
       const anchorY = originY + Math.sin(p.angle) * r * 0.78;
 
-      const currX = anchorX + p.ox;
-      const currY = anchorY + p.oy;
-      const dx = currX - pointerX;
-      const dy = currY - pointerY;
-      const distSq = dx * dx + dy * dy;
+      if (hasPointer) {
+        const currX = anchorX + p.ox;
+        const currY = anchorY + p.oy;
+        const dx = currX - pointerX;
+        const dy = currY - pointerY;
+        const distSq = dx * dx + dy * dy;
 
-      if (distSq > 4 && distSq < 175 * 175) {
-        const dist = Math.sqrt(distSq);
-        const force = (1 - dist / 175) * 1.65;
-        p.vx += (dx / dist) * force * step;
-        p.vy += (dy / dist) * force * step;
+        if (distSq > 4 && distSq < 175 * 175) {
+          const dist = Math.sqrt(distSq);
+          const force = (1 - dist / 175) * 1.65;
+          p.vx += (dx / dist) * force * step;
+          p.vy += (dy / dist) * force * step;
 
-        ctx.beginPath();
-        ctx.moveTo(currX, currY);
-        ctx.lineTo(pointerX, pointerY);
-        ctx.strokeStyle = `rgba(${p.color}, ${(1 - dist / 175) * 0.16})`;
-        ctx.lineWidth = 0.85;
-        ctx.stroke();
+          ctx.beginPath();
+          ctx.moveTo(currX, currY);
+          ctx.lineTo(pointerX, pointerY);
+          ctx.strokeStyle = `rgba(${p.color}, ${(1 - dist / 175) * 0.16})`;
+          ctx.lineWidth = 0.85;
+          ctx.stroke();
+        }
       }
 
-      p.vx = (p.vx - p.ox * 0.032 * step) * 0.88;
-      p.vy = (p.vy - p.oy * 0.032 * step) * 0.88;
-      p.ox += p.vx * step;
-      p.oy += p.vy * step;
+      if (p.vx || p.vy || p.ox || p.oy) {
+        p.vx = (p.vx - p.ox * 0.032 * step) * 0.88;
+        p.vy = (p.vy - p.oy * 0.032 * step) * 0.88;
+        p.ox += p.vx * step;
+        p.oy += p.vy * step;
+        if (Math.abs(p.ox) < 0.01 && Math.abs(p.vx) < 0.01) { p.ox = 0; p.vx = 0; }
+        if (Math.abs(p.oy) < 0.01 && Math.abs(p.vy) < 0.01) { p.oy = 0; p.vy = 0; }
+      }
 
       const drawX = anchorX + p.ox;
       const drawY = anchorY + p.oy;
@@ -4106,21 +3066,19 @@ function setupHeroAntigravityField(gsap, ScrollTrigger, cleanups) {
 
       if (p.isCapsule) {
         const tangent = p.angle + Math.PI / 2 + p.tiltOffset;
-        ctx.save();
-        ctx.translate(drawX, drawY);
-        ctx.rotate(tangent);
+        const halfLen = p.len * 0.5;
+        const hx = Math.cos(tangent) * halfLen;
+        const hy = Math.sin(tangent) * halfLen;
         ctx.beginPath();
-        ctx.moveTo(-p.len * 0.5, 0);
-        ctx.lineTo(p.len * 0.5, 0);
-        ctx.strokeStyle = `rgba(${p.color}, ${p.alpha})`;
+        ctx.moveTo(drawX - hx, drawY - hy);
+        ctx.lineTo(drawX + hx, drawY + hy);
+        ctx.strokeStyle = p.strokeStyle;
         ctx.lineWidth = p.thick;
-        ctx.lineCap = 'round';
         ctx.stroke();
-        ctx.restore();
       } else {
         ctx.beginPath();
         ctx.arc(drawX, drawY, p.len, 0, Math.PI * 2);
-        ctx.fillStyle = `rgba(${p.color}, ${p.alpha + 0.08})`;
+        ctx.fillStyle = p.dotStyle;
         ctx.fill();
       }
     }
@@ -4131,7 +3089,7 @@ function setupHeroAntigravityField(gsap, ScrollTrigger, cleanups) {
     gsap.ticker.remove(tick);
     hero.removeEventListener?.('pointermove', onPointerMove);
     hero.removeEventListener?.('pointerleave', onPointerLeave);
-    window.removeEventListener?.('resize', resize);
+    window.removeEventListener?.('resize', onResize);
     io?.disconnect?.();
     ctx.clearRect(0, 0, width, height);
   });
@@ -4321,7 +3279,11 @@ function setupCatalogChoreography(gsap, ScrollTrigger) {
   }
 }
 
-function setupStoryAndClosingChoreography(gsap, ScrollTrigger, isDesktop, cleanups) {
+function setupStoryAndClosingChoreography(gsap, ScrollTrigger, isDesktop, cleanups, preMetrics = null) {
+  const headerHeight = preMetrics?.headerHeight ?? Math.round(document.getElementById?.('site-header')?.getBoundingClientRect?.().height || 72);
+  const pinStage = document.querySelector?.('.story-stage-pin');
+  const stageHeight = preMetrics?.stageHeight ?? Math.round(pinStage?.getBoundingClientRect?.().height || 0);
+
   animateWordReveal(gsap, '.story-copy h2', {
     trigger: '.story-copy h2',
     start: 'top 95%',
@@ -4357,12 +3319,8 @@ function setupStoryAndClosingChoreography(gsap, ScrollTrigger, isDesktop, cleanu
     storyParallax.fromTo('.story-photo-wrap img', { yPercent: -11, scale: 1.16 }, { yPercent: 11, scale: 1, ease: 'none' }, 0);
   }
 
-  const pinStage = document.querySelector?.('.story-stage-pin');
   const railFill = document.getElementById?.('story-rail-fill');
-  const headerEl = document.getElementById?.('site-header');
-  const headerHeight = Math.round(headerEl?.getBoundingClientRect?.().height || 72);
   const pinTop = headerHeight + 18;
-  const stageHeight = Math.round(pinStage?.getBoundingClientRect?.().height || 0);
   const fitsPinnedViewport = Boolean(
     stageHeight > 0 &&
     typeof window?.innerHeight === 'number' &&
@@ -4389,23 +3347,23 @@ function setupStoryAndClosingChoreography(gsap, ScrollTrigger, isDesktop, cleanu
     const storyStageTl = gsap.timeline({
       scrollTrigger: canPinStoryStage
         ? {
-            trigger: '.story-stage-pin',
-            start: () => `top ${pinTop}px`,
-            end: '+=680',
-            pin: true,
-            pinSpacing: true,
-            anticipatePin: 1,
-            invalidateOnRefresh: true,
-            scrub: 0.5,
-            onUpdate: syncStoryProgress
-          }
+          trigger: '.story-stage-pin',
+          start: () => `top ${pinTop}px`,
+          end: '+=680',
+          pin: true,
+          pinSpacing: true,
+          anticipatePin: 1,
+          invalidateOnRefresh: true,
+          scrub: 0.5,
+          onUpdate: syncStoryProgress
+        }
         : {
-            trigger: '.luxury-story',
-            start: 'top 74%',
-            end: 'bottom 32%',
-            scrub: 0.5,
-            onUpdate: syncStoryProgress
-          }
+          trigger: '.luxury-story',
+          start: 'top 74%',
+          end: 'bottom 32%',
+          scrub: 0.5,
+          onUpdate: syncStoryProgress
+        }
     });
 
     if (railFill) {
@@ -4631,19 +3589,29 @@ export function initGSAPAnimations() {
   ScrollTrigger.config?.({ ignoreMobileResize: true });
   gsapReady = true;
   lastCatalogFilterKey = `${state.activeCategory}|${state.sortBy}|${state.searchQuery}`;
+
+  // Batch layout reads BEFORE adding gsap-motion-active or mutating DOM (prevents forced reflow)
+  const preTabRect = readCategoryTabRect();
+  const heroEl = document.getElementById?.('hero');
+  const preHeroRect = heroEl?.getBoundingClientRect?.() || null;
+  const preMetrics = {
+    headerHeight: Math.round(document.getElementById?.('site-header')?.getBoundingClientRect?.().height || 72),
+    stageHeight: Math.round(document.querySelector?.('.story-stage-pin')?.getBoundingClientRect?.().height || 0)
+  };
+
   document.body?.classList?.add?.('gsap-motion-active');
-  syncCategoryTabSlider(true);
+  syncCategoryTabSlider(true, preTabRect);
 
   activeGsapContext = gsap.context(() => {
     const mm = typeof gsap.matchMedia === 'function' ? gsap.matchMedia() : null;
     setupGlobalScrollChrome(gsap, ScrollTrigger);
     setupCatalogChoreography(gsap, ScrollTrigger);
     const cleanups = bindPointerInteractions(gsap);
-    setupHeroAntigravityField(gsap, ScrollTrigger, cleanups);
+    setupHeroAntigravityField(gsap, ScrollTrigger, cleanups, preHeroRect);
 
     const runResponsiveSections = (isDesktop) => {
       setupHeroChoreography(gsap, isDesktop);
-      setupStoryAndClosingChoreography(gsap, ScrollTrigger, isDesktop, cleanups);
+      setupStoryAndClosingChoreography(gsap, ScrollTrigger, isDesktop, cleanups, preMetrics);
     };
 
     if (mm) {
@@ -4673,7 +3641,6 @@ export function initGSAPAnimations() {
 function initApp() {
   updateStorefrontStatus();
   renderCategoryTabs();
-  syncProductCategoryOptions();
   renderCatalog();
   updateCartUI();
   updateOrderTrackerDockUI();
@@ -4690,7 +3657,7 @@ function initApp() {
     return Boolean(el && !el.inert && el.classList?.contains?.('open'));
   };
   let pollTick = 0;
-  syncInventory().catch(() => {});
+  syncInventory().catch(() => { });
   setInterval(() => {
     if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
     pollTick++;
@@ -4699,20 +3666,20 @@ function initApp() {
       || (state.activeCheckoutOrderId && isModalVisible('payment-modal-backdrop'))
     );
     if (fast || pollTick % 3 === 0) {
-      syncInventory().catch(() => {});
+      syncInventory().catch(() => { });
     }
   }, 2000);
   let cloudTick = 0;
   const syncCloudState = ({ inventory = false, orders = false } = {}) => {
-    if (inventory) syncInventory().catch(() => {});
+    if (inventory) syncInventory().catch(() => { });
     syncSettingsWithCloud().then((updated) => {
       if (updated && state.activeCheckoutOrderId) {
         const order = getOrder(state.activeCheckoutOrderId);
         if (order) renderCheckoutView(order);
       }
-    }).catch(() => {});
+    }).catch(() => { });
     if (orders && hasInventoryAdminToken()) {
-      syncOrdersWithCloud().catch(() => {});
+      syncOrdersWithCloud().catch(() => { });
     }
   };
 
@@ -4742,8 +3709,8 @@ function initApp() {
   // Register service worker if available with instant update check
   if ('serviceWorker' in navigator) {
     navigator.serviceWorker.register('./sw.js').then((registration) => {
-      registration.update().catch(() => {});
-    }).catch(() => {});
+      registration.update().catch(() => { });
+    }).catch(() => { });
   }
 }
 

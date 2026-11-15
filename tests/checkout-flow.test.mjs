@@ -13,8 +13,8 @@ globalThis.fetch = async (url, options) => {
 const domMap = new Map();
 const storageMap = new Map();
 globalThis.document = {
-  addEventListener: () => {},
-  removeEventListener: () => {},
+  addEventListener: () => { },
+  removeEventListener: () => { },
   getElementById: (id) => {
     if (!domMap.has(id)) {
       domMap.set(id, {
@@ -25,11 +25,11 @@ globalThis.document = {
         inert: false,
         parentElement: document.body,
         _html: '',
-        addEventListener: () => {},
-        removeEventListener: () => {},
-        setAttribute: () => {},
+        addEventListener: () => { },
+        removeEventListener: () => { },
+        setAttribute: () => { },
         getAttribute: () => null,
-        focus: () => {},
+        focus: () => { },
         matches: (sel) => sel === '[role="dialog"]',
         contains: () => false,
         querySelector: (sel) => null,
@@ -37,8 +37,8 @@ globalThis.document = {
         set innerHTML(val) { this._html = val; },
         get innerHTML() { return this._html; },
         classList: {
-          add: () => {},
-          remove: () => {},
+          add: () => { },
+          remove: () => { },
           contains: () => false
         }
       });
@@ -52,13 +52,13 @@ globalThis.document = {
     return [];
   },
   querySelector: () => null,
-  body: { children: [], style: {}, classList: { add: () => {}, remove: () => {} } }
+  body: { children: [], style: {}, classList: { add: () => { }, remove: () => { } } }
 };
 
 globalThis.window = {
   document: globalThis.document,
-  addEventListener: () => {},
-  removeEventListener: () => {},
+  addEventListener: () => { },
+  removeEventListener: () => { },
   location: { href: 'https://qris-store.vercel.app/' },
   localStorage: {
     getItem: (k) => storageMap.has(k) ? storageMap.get(k) : null,
@@ -71,11 +71,13 @@ globalThis.requestAnimationFrame = (cb) => setTimeout(cb, 0);
 Object.defineProperty(globalThis, 'navigator', { value: {}, configurable: true });
 
 const app = await import('../scripts/app.js');
+await app.ensureAdminUI();
 const { setInventoryAdminToken } = await import('../scripts/core/inventory.js');
 setInventoryAdminToken('test-backend-token');
 const { switchQRISDisplayMode, saveAdminStorefrontSetting, renderReceiptModal } = app;
 const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
 const source = readFileSync(new URL('../scripts/app.js', import.meta.url), 'utf8');
+const adminSource = readFileSync(new URL('../scripts/admin-ui.js', import.meta.url), 'utf8');
 const section = (name) => html.split(`id="admin-section-${name}"`)[1]?.split('\n        </section>')[0] || '';
 
 assert.equal(app.advanceOrderStatus, undefined, 'Buyer status simulation must not be exported');
@@ -86,11 +88,11 @@ assert.doesNotMatch(html, /advanceOrderStatus|simulatePaymentSuccess|admin-tabs-
 assert.doesNotMatch(source, /switchAdminTab|saveAdminMerchantPhone|simulasi_pelanggan/);
 assert.doesNotMatch(html, /admin123|admin-login-username|Kredensial bawaan/);
 assert.match(html, /INVENTORY_ADMIN_TOKEN/);
-assert.match(source, /data-action="admin-adjust-stock"/);
+assert.match(adminSource, /data-action="admin-adjust-stock"/);
 assert.match(source, /adminAdjustStock\(trigger.dataset.productId\)/);
 for (const handler of ['exportOrdersCSV', 'requestNotificationPermission', 'testNotificationSound']) {
-  assert.equal(html.split(`window.${handler}()`).length - 1, 1, `${handler} must have exactly one control`);
-  assert.ok(section('tools').includes(`window.${handler}()`), `${handler} belongs in Tools`);
+  assert.equal(html.split(`data-action="${handler}"`).length - 1, 1, `${handler} must have exactly one control`);
+  assert.ok(section('tools').includes(`data-action="${handler}"`), `${handler} belongs in Tools`);
 }
 assert.ok(section('storefront').includes('admin-storefront-hours'));
 assert.ok(section('storefront').includes('admin-storefront-is-open'));
@@ -277,7 +279,7 @@ app.closeCheckoutModal();
 let whatsappMessage = '';
 window.open = url => {
   assert.equal(url, 'about:blank', 'Reserve a window during the click, before awaiting network');
-  return { location: { set href(value) { whatsappMessage = decodeURIComponent(value); } }, close() {} };
+  return { location: { set href(value) { whatsappMessage = decodeURIComponent(value); } }, close() { } };
 };
 globalThis.fetch = async (url, options = {}) => {
   assert.equal(url, '/api/inventory');
@@ -299,7 +301,7 @@ globalThis.fetch = async (url, options) => {
   assert.equal(options.headers.Authorization, 'Bearer not-a-demo-password');
   return { ok: false, status: 401, json: async () => ({ ok: false, code: 'UNAUTHORIZED' }) };
 };
-await app.submitAdminLogin({ preventDefault() {} });
+await app.submitAdminLogin({ preventDefault() { } });
 assert.equal(app.state.adminAuthenticated, false);
 assert.equal(auth.hasInventoryAdminToken(), false);
 assert.equal(document.getElementById('admin-login-password').value, '');
@@ -329,7 +331,7 @@ globalThis.fetch = async (url, options = {}) => {
   assert.equal(Object.hasOwn(store.getInventoryStock().products, createdId), false);
   return { ok: true, json: async () => ({ ok: true, stock: { revision: 102, products: { [createdId]: 0 } } }) };
 };
-await app.submitNewProduct({ preventDefault() {} });
+await app.submitNewProduct({ preventDefault() { } });
 assert.deepEqual(creationCalls.map(call => call.url), ['/api/settings', '/api/inventory?action=stock', '/api/inventory']);
 assert.equal(store.getInventoryStock().products[createdId], 0);
 assert.equal(store.getProduct(createdId).isAvailable, false);
@@ -347,7 +349,7 @@ globalThis.fetch = async (url, options = {}) => {
   if (options.method === 'GET') return { ok: true, json: async () => ({ ok: true, stock: { revision: 103, products: { [createdId]: 0 } } }) };
   return { ok: false, status: 503, json: async () => ({ ok: false, code: 'STORAGE_UNAVAILABLE' }) };
 };
-await app.submitNewProduct({ preventDefault() {} });
+await app.submitNewProduct({ preventDefault() { } });
 assert.equal(Object.hasOwn(store.getInventoryStock().products, failedProductId), false);
 assert.equal(store.getProduct(failedProductId).isAvailable, false);
 assert.match(document.getElementById('toast-text').textContent, /stok belum diinisialisasi/);

@@ -26,15 +26,27 @@ for (const rel of [...scriptMatches, ...linkMatches]) {
   }
 }
 
-// Also verify core script imports in scripts/app.js
-const appJs = fs.readFileSync('scripts/app.js', 'utf8');
-const importMatches = [...appJs.matchAll(/from\s+["'](\.[^"']+)["']/g)].map(m => m[1]);
-for (const imp of importMatches) {
-  const cleanPath = path.resolve(process.cwd(), 'scripts', imp);
-  if (fs.existsSync(cleanPath)) {
-    console.log(`PASS core import: ${imp}`);
+// Verify core script imports in scripts/app.js and scripts/admin-ui.js, plus minified bundles
+for (const entry of ['scripts/app.js', 'scripts/admin-ui.js']) {
+  const src = fs.readFileSync(entry, 'utf8');
+  const importMatches = [...src.matchAll(/from\s+["'](\.[^"']+)["']/g)].map((m) => m[1]);
+  for (const imp of importMatches) {
+    const cleanPath = path.resolve(process.cwd(), 'scripts', imp);
+    if (fs.existsSync(cleanPath)) {
+      console.log(`PASS ${entry} import: ${imp}`);
+    } else {
+      console.error(`FAIL NOT FOUND ${entry} import: ${imp}`);
+      allFound = false;
+    }
+  }
+}
+
+for (const minAsset of ['styles/main.min.css', 'scripts/bootstrap.min.js', 'scripts/admin-ui.min.js', 'scripts/app.min.js']) {
+  const absPath = path.resolve(process.cwd(), minAsset);
+  if (fs.existsSync(absPath) && fs.statSync(absPath).size > 0) {
+    console.log(`PASS bundle: ${minAsset} (${fs.statSync(absPath).size} bytes)`);
   } else {
-    console.error(`FAIL NOT FOUND core import: ${imp}`);
+    console.error(`FAIL MISSING OR EMPTY bundle: ${minAsset}`);
     allFound = false;
   }
 }

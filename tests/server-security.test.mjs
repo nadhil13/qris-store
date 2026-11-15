@@ -40,9 +40,11 @@ after(async () => {
 });
 function request(url, { method = 'GET', body, chunked = false, headers = {}, targetPort = port } = {}) {
   return new Promise((resolve, reject) => {
-    const req = http.request({ host: '127.0.0.1', port: targetPort, path: url, method, headers: {
-      ...(body && !chunked ? { 'Content-Length': Buffer.byteLength(body) } : {}), ...headers
-    } }, res => {
+    const req = http.request({
+      host: '127.0.0.1', port: targetPort, path: url, method, headers: {
+        ...(body && !chunked ? { 'Content-Length': Buffer.byteLength(body) } : {}), ...headers
+      }
+    }, res => {
       const chunks = [];
       res.on('data', chunk => chunks.push(chunk));
       res.on('end', () => resolve({ status: res.statusCode, headers: res.headers, body: Buffer.concat(chunks).toString() }));
@@ -114,9 +116,11 @@ test('preview child server enforces durable guards over HTTP without contacting 
   await once(reservation, 'listening');
   const targetPort = reservation.address().port;
   await new Promise(resolve => reservation.close(resolve));
-  const env = { ...process.env, PORT: String(targetPort), NODE_ENV: 'development', VERCEL_ENV: 'preview',
+  const env = {
+    ...process.env, PORT: String(targetPort), NODE_ENV: 'development', VERCEL_ENV: 'preview',
     KV_REST_API_URL: `http://127.0.0.1:${storage.address().port}`, KV_REST_API_TOKEN: 'test-only-token',
-    INVENTORY_ADMIN_TOKEN: 'test-only-admin' };
+    INVENTORY_ADMIN_TOKEN: 'test-only-admin'
+  };
   const preview = spawn(process.execPath, ['server.js'], { cwd: root, env, stdio: ['ignore', 'pipe', 'pipe'] });
   try {
     await new Promise((resolve, reject) => {

@@ -8,6 +8,7 @@ const element = id => ({ id, value: '', defaultValue: '', checked: false, style:
 globalThis.document = { addEventListener(type, fn) { handlers.set(type, fn); }, removeEventListener() {}, getElementById(id) { if (!elements.has(id)) elements.set(id, element(id)); return elements.get(id); }, querySelectorAll() { return []; }, querySelector() { return null; }, body: { children: [], style: {}, classList: { add() {}, remove() {} } } };
 globalThis.window = { document, localStorage, location: { protocol: 'https:' }, addEventListener() {}, removeEventListener() {}, open() { return null; } };
 globalThis.requestAnimationFrame = () => {};
+Object.defineProperty(globalThis, 'navigator', { value: undefined, configurable: true });
 const store = await import('../scripts/core/store.js');
 const inv = await import('../scripts/core/inventory.js');
 const app = await import('../scripts/app.js');

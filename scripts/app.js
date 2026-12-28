@@ -2376,9 +2376,7 @@ export const testNotificationSound = () => withAdminSync("testNotificationSound"
 
 export function triggerPaymentAlert(order) {
   sfx.playCashChime();
-  if (navigator.vibrate) {
-    try { navigator.vibrate([200, 100, 200, 100, 400]); } catch { }
-  }
+  try { globalThis.navigator?.vibrate?.([200, 100, 200, 100, 400]); } catch { }
 
   const title = `Pembayaran diterima`;
   const body = `Invoice: ${order.invoice} (${formatIDR(order.totals.total)}) dari ${order.customer.name || 'Pelanggan'}`;
@@ -2620,8 +2618,9 @@ export function initEventBindings() {
       checkTrackedOrder(state.activeTrackerOrderId);
     } else if (action === 'copyOrderCode') {
       const invoice = getOrder(state.activeTrackerOrderId)?.invoice;
-      if (invoice && navigator.clipboard?.writeText) {
-        navigator.clipboard.writeText(invoice).then(() => {
+      const clipboard = globalThis.navigator?.clipboard;
+      if (invoice && clipboard?.writeText) {
+        clipboard.writeText(invoice).then(() => {
           document.getElementById('tracker-action-status').textContent = 'Kode pesanan disalin.';
         }).catch(() => showDialog('Salin kode pesanan', {kind:'prompt', readOnly:true, value:invoice}));
       } else if (invoice) showDialog('Salin kode pesanan', {kind:'prompt', readOnly:true, value:invoice});
@@ -4019,8 +4018,9 @@ function initApp() {
   }
 
   // Register service worker if available with instant update check
-  if ('serviceWorker' in navigator) {
-    navigator.serviceWorker.register('./sw.js').then((registration) => {
+  const serviceWorker = globalThis.navigator?.serviceWorker;
+  if (serviceWorker?.register) {
+    serviceWorker.register('./sw.js').then((registration) => {
       registration.update().catch(() => { });
     }).catch(() => { });
   }

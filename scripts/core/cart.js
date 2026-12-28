@@ -70,25 +70,22 @@ export function removeLine(cart, key) {
   return cart.filter((l) => l.key !== key);
 }
 
-// Joins cart lines with the live catalog. Lines whose product was deleted are
-// dropped; lines for sold-out products are kept but flagged.
+// Keep unavailable lines visible so the customer can remove them.
 export function resolveLines(cart, products) {
-  return cart
-    .map((line) => {
-      const product = products.find((p) => p.id === line.productId);
-      if (!product) return null;
-      const price = unitPrice(product, line.variant);
-      return {
-        ...line,
-        product,
-        name: product.name,
-        image: product.image,
-        unitPrice: price,
-        lineTotal: price * line.qty,
-        available: isPurchasable(product)
-      };
-    })
-    .filter(Boolean);
+  return cart.map((line) => {
+    const product = products.find((p) => p.id === line.productId);
+    const hasVariant = !line.variant || getVariant(product, line.variant)?.label === line.variant;
+    const price = hasVariant ? unitPrice(product, line.variant) : 0;
+    return {
+      ...line,
+      product,
+      name: product?.name || 'Produk dihapus',
+      image: product?.image || '',
+      unitPrice: price,
+      lineTotal: price * line.qty,
+      available: isPurchasable(product) && hasVariant
+    };
+  });
 }
 
 export function findVoucher(code, vouchers = []) {

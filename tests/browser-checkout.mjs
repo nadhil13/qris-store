@@ -1,0 +1,349 @@
+import assert from 'node:assert/strict';
+import http from 'node:http';
+import { randomUUID } from 'node:crypto';
+import { createRequire } from 'node:module';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+
+const require = createRequire(import.meta.url);
+const { chromium } = require('playwright-core');
+for (const key of ['KV_REST_API_URL', 'UPSTASH_REDIS_REST_URL', 'VERCEL_ENV', 'VERCEL']) delete process.env[key];
+process.env.NODE_ENV = 'development';
+process.env.QRIS_WEBHOOK_SECRET = randomUUID();
+process.env.INVENTORY_ADMIN_TOKEN = randomUUID();
+const { handleRequest } = await import('../server.js');
+const server = http.createServer(handleRequest);
+await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+const origin = 'http://127.0.0.1:' + server.address().port;
+const browser = await chromium.launch({channel: 'chrome', headless: true}).catch(err => {
+  server.close();
+  throw err;
+});
+const issues = new Set();
+const check = (condition, label) => { if (!condition) issues.add(label); };
+const post = async (path, body, token = process.env.INVENTORY_ADMIN_TOKEN) => {
+  const res = await fetch(origin + '/api/' + path, {
+    method: 'POST', headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
+    body: JSON.stringify(body)
+  });
+  const result = await res.json();
+  assert.equal(res.ok, true, result.code);
+  return result.order;
+};
+async function open(width, path = '/', serviceWorkers = 'block') {
+  const page = await browser.newPage({viewport: {width, height: 800}, serviceWorkers});
+  page.setDefaultTimeout(4500);
+  page.on('pageerror', err => issues.add(err.message));
+  page.on('console', msg => {
+    if (msg.type() === 'error' && !msg.text().startsWith('Failed to load resource')) issues.add(msg.text().slice(0, 120));
+  });
+  await page.context().route('**/*', route => route.request().url().startsWith(origin + '/') ? route.continue() : route.abort());
+  await page.goto(origin + path);
+  await page.waitForSelector('#product-grid .card-title-btn', {state:'attached'});
+  if (serviceWorkers === 'allow') return page;
+  await page.route(origin+'/audit-axe.js', route => route.fulfill({path: require.resolve('axe-core/axe.min.js'),contentType:'text/javascript'}));
+  await page.addScriptTag({url:'/audit-axe.js'});
+  return page;
+}
+async function audit(page, name) {
+  await page.evaluate(async () => {
+    await document.fonts.ready;
+    await new Promise(requestAnimationFrame);
+    await new Promise(requestAnimationFrame);
+    await Promise.allSettled(document.getAnimations().filter(a=>a.effect.getTiming().iterations===1).map(a=>a.finished));
+  });
+  if (process.env.SNAPSHOTS) await page.screenshot({path:join(tmpdir(),'atelier-web-qa',name+'.png')});
+  const results = await page.evaluate(async () => {
+    const root = document.querySelector('.open[role=dialog], .modal-backdrop.open') || document.body;
+    const problems = [];
+    if (document.documentElement.scrollWidth > innerWidth) problems.push('overflow page');
+    for (const el of root.querySelectorAll('*')) {
+      if (el.closest('[inert],.sr-only') || !el.clientWidth || !el.clientHeight || getComputedStyle(el).clip !== 'auto') continue;
+      const id = el.id || el.classList[0] || el.tagName;
+      if (el.scrollWidth > el.clientWidth + 2 && !['auto','scroll'].includes(getComputedStyle(el).overflowX)
+        && el.matches('button,a[href],label,p,h1,h2,h3,h4,.hero-grid,.story-stage-pin,#filosofi,[role=dialog]'))
+        problems.push('overflow ' + id + ' ' + el.clientWidth + '/' + el.scrollWidth);
+      if (el.matches('button,a[href],select,input:not([type=checkbox])') && (el.offsetHeight < 44 || el.offsetWidth < 44))
+        problems.push('target ' + id + ' ' + el.offsetWidth + 'x' + el.offsetHeight);
+    }
+    const {violations} = await axe.run({preload:false,runOnly:{type:'tag',values:['wcag2a','wcag2aa','wcag21aa']}});
+    for (const rule of violations) {
+      for (const node of rule.nodes.slice(0,3)) problems.push(rule.id + ' ' + node.target + ' ' + (node.any[0]?.message || '').slice(0,110));
+    }
+    return [...new Set(problems)];
+  });
+  console.log(name, results);
+  for (const result of results) issues.add(name+' '+result);
+}
+async function reserveFromHero(page) {
+  await page.click('#hero-showcase-btn');
+  await page.click('#header-cart-btn');
+  await page.fill('#customer-name', 'Pengujian lokal');
+  await page.fill('#customer-phone', '081234567890');
+  await page.click('[data-shipping-id=pickup]');
+  const [response] = await Promise.all([
+    page.waitForResponse(r => r.url().endsWith('/api/inventory') && r.request().method() === 'POST'),
+    page.click('#btn-checkout')
+  ]);
+  const {order, code} = await response.json();
+  assert.ok(order, code);
+  await page.waitForSelector('#qris-svg-container svg');
+  return order;
+}
+async function verifyAdminOrders(admin) {
+  const buyer = await open(1100);
+  const manual = await reserveFromHero(buyer);
+  await admin.click('[data-action=admin-confirm-payment][data-order-id="'+manual.id+'"]');
+  await buyer.waitForSelector('#receipt-modal-backdrop.open');
+  check(await buyer.textContent('#receipt-invoice') === manual.invoice,'manual confirmation');
+  await admin.click('[data-action=admin-advance-order][data-invoice="'+manual.invoice+'"]');
+  await buyer.click('[data-action=closeReceiptModal]');
+  const cancelled = await reserveFromHero(buyer);
+  await admin.click('[data-action=admin-cancel-order][data-order-id="'+cancelled.id+'"]');
+  await admin.click('.app-dialog button[type=submit]');
+  await buyer.waitForSelector('#payment-expired-banner');
+  check(await buyer.locator('#btn-download-qris').isDisabled(), 'cancelled QR download');
+  check(!await buyer.locator('#qris-svg-container svg').count(),'cancelled QR visible');
+  await buyer.click('[data-action=restartExpiredOrder]');
+  await buyer.waitForSelector('#cart-drawer.open');
+  await buyer.close();
+  const endpoint = origin + '/api/inventory?action=list';
+  await admin.route(endpoint, route => route.fulfill({status:503,json:{ok:false, code:'STORAGE_UNAVAILABLE'}}));
+  const warned = await admin.waitForSelector('#admin-orders-error-banner',{timeout:3500}).catch(()=>null);
+  check(warned, 'missed admin sync failure');
+  await admin.unroute(endpoint);
+  if (warned) await admin.waitForSelector('#admin-orders-error-banner',{state:'hidden'});
+}
+async function verifyCatalog(admin) {
+  const custom = admin.locator('#admin-products-tbody tr').filter({hasText:'Menu uji lokal'});
+  const save = '#admin-new-product-form button[type=submit]';
+  await admin.click('[data-action=toggleAddProductForm]:not([data-arg])');
+  await admin.fill('#new-prod-name','Menu uji lokal');
+  await admin.fill('#new-prod-price','25000');
+  await admin.click('[data-action=toggleCustomCategoryInput]');
+  await admin.fill('#admin-new-category-name','Kategori uji');
+  await admin.click('[data-action=addCustomProductCategory]');
+  await admin.waitForSelector('#admin-new-category-box',{state:'hidden'});
+  await admin.click(save);
+  await admin.waitForSelector('#admin-product-form-box',{state:'hidden'});
+  await custom.locator('[data-action=admin-adjust-stock]').click();
+  await admin.fill('#app-dialog-input','23');
+  await admin.click('.app-dialog button[type=submit]');
+  await admin.waitForSelector('#toast-notification:has-text("Stok tersimpan")');
+  await custom.locator('[data-action=admin-toggle-product]').click();
+  await custom.getByText('Set Habis').waitFor();
+  await custom.locator('[data-action=admin-edit-product]').click();
+  check(await admin.inputValue('#new-prod-name')==='Menu uji lokal', 'missing product name');
+  await admin.fill('#new-prod-name','Menu uji lokal revisi');
+  await admin.click(save);
+  await custom.getByText('Menu uji lokal revisi').waitFor();
+  await custom.locator('[data-action=admin-delete-product]').click();
+  await admin.click('.app-dialog button[type=submit]');
+  await custom.waitFor({state:'detached'});
+  console.log('Catalog create, stock, availability, edit and delete checked');
+}
+async function verifyOfflineAndWhatsApp() {
+  const page = await open(1280, '/', 'allow');
+  await page.waitForFunction(() => !!navigator.serviceWorker.controller);
+  await page.reload();
+  await page.waitForSelector('#product-grid .card-title-btn');
+  check(await page.evaluate(() => !!navigator.serviceWorker.controller), 'service worker inactive');
+  await page.click('#hero-showcase-btn');
+  await page.click('#header-cart-btn');
+  await page.fill('#customer-name', 'Pengujian offline');
+  await page.fill('#customer-phone', '081234567890');
+  await page.click('[data-shipping-id=pickup]');
+  await page.evaluate(() => { window.open = () => null; });
+  await page.click('#btn-checkout-whatsapp');
+  await page.waitForSelector('#checkout-whatsapp-link');
+  const target = new URL(await page.getAttribute('#checkout-whatsapp-link', 'href'));
+  check(target.hostname === 'wa.me' && target.searchParams.get('text').includes('No. Invoice'), 'WhatsApp fallback');
+  check(await page.locator('#cart-badge').textContent() === '1','blocked popup lost cart');
+  await page.context().setOffline(true);
+  await page.reload({waitUntil:'domcontentloaded'});
+  await page.waitForSelector('#product-grid .card-title-btn');
+  check(await page.locator('#cart-badge').textContent() === '1','offline reload lost cart');
+  check(await page.evaluate(async () => {
+    const cache = await caches.open((await caches.keys()).find(name => name.startsWith('atelier-nusantara-cache-')));
+    return (await cache.keys()).every(r => !new URL(r.url).pathname.startsWith('/api/'));
+  }), 'cached API response');
+  await page.close();
+  console.log('WhatsApp fallback and offline reload checked');
+}
+async function verifyPaymentRecovery() {
+  const page = await open(1024);
+  for (const reconnect of [false, true]) {
+    const order = await reserveFromHero(page);
+    check(order.totals.uniqueCode > 0, 'new QR missing unique amount');
+    await page.waitForSelector('#qris-unique-badge');
+    if (reconnect) {
+      await page.context().setOffline(true);
+      await page.waitForSelector('#qris-polling-label:has-text("jangan bayar ulang")');
+    }
+    const start = Date.now();
+    await post('qris-webhook', {
+      text: 'Pembayaran QRIS masuk Rp' + order.totals.total.toLocaleString('id-ID'),
+      reference: 'local-' + order.id
+    }, process.env.QRIS_WEBHOOK_SECRET);
+    if (reconnect) await page.context().setOffline(false);
+    await page.waitForSelector('#receipt-modal-backdrop.open');
+    console.log(reconnect ? 'Webhook to receipt upon reconnect (ms)' : 'Notification to receipt (ms)', Date.now() - start);
+    check((await page.textContent('#receipt-invoice')) === order.invoice, 'receipt for wrong reservation');
+    check((await page.textContent('#receipt-items-list')).includes('Kode unik'), 'missing unique amount on receipt');
+    await page.click('[data-action=closeReceiptModal]');
+  }
+  await page.close();
+}
+async function checkout(page) {
+  await page.locator('#product-grid .card-title-btn').first().click();
+  await page.locator('.variant-pill-label').last().click();
+  await audit(page,'variant');
+  await page.click('[data-action=addQuickViewToCart]');
+  await page.click('#mob-nav-cart:visible, #header-cart-btn:visible');
+  await page.fill('#customer-name', 'Pembeli uji');
+  await page.fill('#customer-phone', '081234567890');
+  await page.click('[data-shipping-id=pickup]');
+  check(await page.locator('[data-shipping-id=pickup]').evaluate(el=>el === document.activeElement), 'shipping loses focus');
+  const increase = page.locator('#cart-drawer [aria-label="Tambah kuantitas"]');
+  await increase.click();
+  check(await increase.evaluate(el=>el === document.activeElement), 'quantity loses focus');
+  await page.click('#cart-drawer [aria-label="Kurangi kuantitas"]');
+  await page.click('.cart-item-note');
+  await page.fill('#app-dialog-input','uji');
+  await page.click('.app-dialog button[type=submit]');
+  await page.fill('#voucher-input','RASAHEMAT');
+  await page.click('[data-action=applyVoucher]');
+  await page.waitForSelector('#summary-discount-row');
+  await audit(page,'cart');
+  const reservation = page.waitForResponse(r => r.url().endsWith('/api/inventory') && r.request().method() === 'POST');
+  await page.click('#btn-checkout');
+  const {order, code} = await (await reservation).json();
+  assert.ok(order, code);
+  await page.waitForSelector('#qris-svg-container svg');
+  await audit(page,'qris');
+  check(!await page.locator('#toast-notification.show').count(), 'previous toast overlaps payment');
+  await page.click('[data-target=view-va]');
+  await page.waitForSelector('#view-va');
+  await page.evaluate(() => { window.open = () => null; window.print = () => { window.printCalled = true; }; });
+  await page.click('#view-va [data-action=sendOrderToWhatsApp]');
+  check(await page.locator('#payment-whatsapp-link').isVisible(), 'missing QR confirmation fallback');
+  await page.click('[data-action=switchToQrisTab]');
+  await page.waitForSelector('#view-qris');
+  const [download] = await Promise.all([page.waitForEvent('download'),page.click('#btn-download-qris')]);
+  check(download.suggestedFilename().endsWith('.png'),'QR download');
+  return order;
+}
+try {
+  const page = await open(320);
+  await audit(page,'shop');
+  check(await page.locator('.hero-grid').evaluate(el=>el.scrollWidth <= el.clientWidth),'hero grid overflow');
+  await page.click('#mob-nav-search');
+  check(await page.locator('#search-input').evaluate(el=>el === document.activeElement),'mobile search needs a second tap');
+  await page.fill('#search-input','zzzzzzzzz');
+  await page.waitForSelector('.empty-state');
+  await page.click('#search-clear');
+  await page.selectOption('#sort-select','price-high');
+  await page.selectOption('#sort-select','price-low');
+  await page.selectOption('#sort-select','popular');
+  await page.selectOption('#sort-select','featured');
+  await page.click('.tab-btn[data-category=barang]');
+  await page.click('.tab-btn[data-category=semua]');
+  const order = await checkout(page);
+  const start = Date.now();
+  await post('qris-webhook', {amount: order.totals.total, orderId:order.id, reference:'local-1'}, process.env.QRIS_WEBHOOK_SECRET);
+  await post('inventory',{action:'advance',id:order.id,expectedStatus:'paid'});
+  const showed = await page.waitForSelector('#receipt-modal-backdrop.open',{timeout:3400}).catch(() => null);
+  console.log('Webhook to receipt (ms)', showed ? Date.now() - start : 'missing');
+  check(showed, 'receipt missing after immediate fulfillment');
+  if (showed) {
+    check(!await page.locator('#toast-notification.show').count(),'toast overlaps receipt');
+    await audit(page,'receipt');
+    const details = await page.textContent('#receipt-items-list');
+    check(details.includes('Diskon') && details.includes('Kemasan'), 'missing receipt breakdown');
+    check((await page.textContent('#receipt-invoice')) === order.invoice, 'receipt mismatch');
+    await page.click('[data-action=printThermalReceipt]');
+    check(await page.evaluate(()=>window.printCalled), 'missing print action');
+    await page.click('[data-action=shareReceiptWhatsApp]');
+    const share = page.locator('#receipt-whatsapp-link');
+    check(await share.isVisible() && (await share.getAttribute('href')).includes(order.invoice), 'missing share fallback');
+    await page.click('[data-action=closeReceiptModal]');
+    await page.click('#order-tracker-dock');
+    await post('inventory',{action:'advance',id:order.id,expectedStatus:'processing'});
+    await page.waitForSelector('#tracker-timeline .timeline-step:nth-child(3).step-active');
+    await page.click('[data-action=viewReceipt]');
+    await page.waitForSelector('#receipt-modal-backdrop.open');
+    await page.click('[data-action=closeReceiptModal]');
+    await page.click('#order-tracker-dock');
+    await page.click('[data-action=clearActiveOrder]');
+    await page.waitForSelector('#order-tracker-dock',{state:'hidden'});
+  }
+  await page.close();
+  const desktop = await open(1366);
+  await audit(desktop,'desktop');
+  await desktop.click('#audio-toggle-btn');
+  await desktop.click('#audio-toggle-btn');
+  await desktop.click('#story-tab-1');
+  const variant = desktop.locator('#story-panel-1-chips button').last();
+  await variant.click();
+  const selected = await variant.getAttribute('data-story-variant');
+  await desktop.click('#story-panel-1-btn');
+  check(await desktop.locator('.variant-pill-label[aria-pressed=true]').getAttribute('data-variant') === selected, 'story variant changed in popup');
+  check(await desktop.textContent('#qv-price') === await desktop.textContent('#story-panel-1-price'), 'story price');
+  await desktop.click('[data-action=closeQuickView]');
+  await desktop.click('#hero-showcase-btn');
+  await desktop.click('#header-cart-btn');
+  await desktop.keyboard.press('Escape');
+  await desktop.click('#footer-privacy-trigger');
+  await desktop.waitForSelector('#privasi');
+  await desktop.click('.footer-privacy-close');
+  await desktop.emulateMedia({reducedMotion:'reduce'});
+  await desktop.waitForSelector('body:not(.gsap-motion-active)');
+  check(await desktop.locator('.hero-field-canvas').isHidden(),'reduced motion');
+  await desktop.emulateMedia({reducedMotion:'no-preference'});
+  await desktop.waitForSelector('body.gsap-motion-active');
+  for (const width of [1024, 820, 769, 768, 640, 390]) {
+    await desktop.setViewportSize({width,height:800});
+    await audit(desktop,'shop'+width);
+  }
+  await desktop.close();
+  const admin = await open(360,'/?admin=1');
+  await admin.fill('#admin-login-password',process.env.INVENTORY_ADMIN_TOKEN);
+  await admin.click('#admin-login-form [type=submit]');
+  for (const section of ['overview','orders','catalog','storefront','payments','tools']) {
+    await admin.click('.admin-section-nav-item[data-admin-section='+section+']');
+    await audit(admin, section);
+    if(section==='overview') check(await admin.locator('.admin-workspace-main').evaluate(el=>el.getBoundingClientRect().top<innerHeight/3),'mobile admin header too tall');
+    if(section==='orders') await verifyAdminOrders(admin);
+    if(section==='catalog') await verifyCatalog(admin);
+    if(section==='storefront') {
+      await admin.fill('#admin-storefront-hours','09.00–17.00');
+      const [saved] = await Promise.all([
+        admin.waitForResponse(r => r.url().endsWith('/api/settings') && r.request().method()==='POST'),
+        admin.click('[data-setting=availability]')
+      ]);
+      check(saved.ok() && (await saved.json()).settings?.store?.hours==='09.00–17.00', 'store hours');
+    }
+    if(section==='payments') {
+      await admin.click('[data-action=checkWebhookStatus]');
+      await admin.waitForSelector('#admin-webhook-activity-list:has-text("Proses server")');
+      const [saved] = await Promise.all([
+        admin.waitForResponse(r => r.url().endsWith('/api/settings') && r.request().method()==='POST'),
+        admin.click('#admin-unique-code-toggle')
+      ]);
+      check(saved.ok(), 'QR unique amount toggle');
+    }
+    if(section==='tools') {
+      const [csv] = await Promise.all([admin.waitForEvent('download'),admin.click('[data-action=exportOrdersCSV]')]);
+      check(csv.suggestedFilename().endsWith('.csv'),'csv');
+    }
+  }
+  await admin.click('[data-action=logoutAdminSession]');
+  await admin.close();
+  await verifyPaymentRecovery();
+  await verifyOfflineAndWhatsApp();
+  assert.deepEqual([...issues], []);
+  console.log('All browser checks passed');
+} finally {
+  await browser.close();
+  server.close();
+}

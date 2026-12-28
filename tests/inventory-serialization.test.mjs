@@ -7,6 +7,7 @@ import path from 'node:path';
 import { tmpdir } from 'node:os';
 import { randomUUID } from 'node:crypto';
 import { INVENTORY_SCRIPT } from '../api/lib/inventory-script.js';
+import { createLocalInventoryEngine } from '../api/lib/local-inventory.js';
 import { redisCommand } from './helpers/redis-rest-bridge.mjs';
 
 let redis, directory, port, exited;
@@ -73,6 +74,76 @@ function stockIs(result, quantity) {
   assert.equal(result.ok, true, JSON.stringify(result));
   assert.deepEqual(result.stock.products, Object.fromEntries(productIds.map(id => [id, quantity])));
 }
+test('Redis keeps inventory untouched on reads, failed reservations and identical retries', async () => {
+  await fixture(async ({run, command, keys}) => {
+    const input = draft('read_test');
+    await run(input);
+    await command('PEXPIRE', keys[0], 60000);
+    for (const request of [
+      {action:'stock'}, {action:'list'}, {action:'order', id:input.id, capabilityHash:input.capabilityHash},
+      input, {...draft('no_stock'),items:[{...input.items[0],qty:99}]}
+    ]) {
+      const result = await run(request);
+      assert.ok(result.ok || result.code === 'OUT_OF_STOCK');
+      assert.ok(await command('PTTL',keys[0]) > 0, 'Unexpected SET on ' + request.action);
+    }
+  });
+});
+
+const limited = {qris:{uniqueCodeEnabled:true}, products:[{id:'items', name:'Test', price:10000, stock:1000, category:'digital'}]};
+const single = id => ({...draft(id), items:[{productId:'items',qty:1,variant:'',note:''}]});
+async function checkAtLimit(run) {
+  const result = await run(single('overflow'));
+  assert.equal(result.code, 'UNIQUE_CODE_EXHAUSTED');
+  assert.equal(result.status, 409);
+  assert.equal((await run({action:'stock'})).stock.products.items, 101);
+  await run({action:'cancel',id:'slot0',note:''});
+  const last = await run(single('retry'));
+  assert.equal(last.order.totals.uniqueCode, 101);
+  assert.equal(last.stock.products.items, 101);
+}
+test('Local QRIS stops at the last unique total and reopens after cancellation', async () => {
+  const engine = createLocalInventoryEngine({getSettings:()=>limited});
+  for (let i=0;i<899;i++) assert.ok(engine.execute(single('slot'+i)).ok);
+  await checkAtLimit(engine.execute);
+});
+test('Redis QRIS stops at the last unique total and reopens after cancellation', async () => {
+  await fixture(async ({run,state,save}) => {
+    await run(single('slot0'));
+    const full = await state();
+    full.stock.items = 101;
+    full.sequence = full.revision = 899;
+    for (let i=1;i<899;i++) {
+      const record = structuredClone(full.orders.slot0);
+      record.sequence = i+1;
+      record.order.id = 'slot'+i;
+      record.order.invoice = 'fixture-'+i;
+      record.order.totals.uniqueCode = 101+i;
+      record.order.totals.total = 10101+i;
+      full.orders[record.order.id] = record;
+      full.holds[record.order.id] = full.holds.slot0;
+    }
+    await save(full);
+    await checkAtLimit(run);
+  }, limited);
+});
+test('Redis QRIS matches only QRIS orders and reuses a reference even after fulfillment advances', async () => {
+  await fixture(async ({run, state}) => {
+    const {order} = await run(draft('qr1'));
+    await run({...draft('wa1'), paymentMethod:'whatsapp'});
+    const payment = {action:'webhook_confirm',amount:order.totals.total,reference:'TEST-RETRY'};
+    assert.equal((await run({...payment,id:'qr1',amount:0})).ok,false);
+    assert.equal((await run({...payment,id:'qr1',invoice:'wrong'})).ok,false);
+    assert.equal((await run({...payment,id:'wa1'})).ok,false);
+    orderIs(await run(payment),'qr1','paid');
+    await run({action:'cancel',id:'wa1',note:''});
+    await run({action:'advance',id:'qr1',expectedStatus:'paid'});
+    orderIs(await run(draft('qr2')),'qr2','awaiting_payment');
+    orderIs(await run(payment),'qr1','processing');
+    assert.equal((await run({...payment,id:'qr2'})).ok,false);
+    assert.equal((await state()).orders.qr2.order.status,'awaiting_payment');
+  });
+});
 function orderIs(result, id, status) {
   assert.equal(result.ok, true, JSON.stringify(result));
   assert.equal(result.order.id, id);

@@ -12,6 +12,7 @@ const INVENTORY_ERROR_MESSAGES = {
   INVALID_VARIANT: 'Varian produk berubah. Hapus item lalu tambahkan ulang ke keranjang.',
   ORDER_NOT_FOUND: 'Pesanan tidak ditemukan atau sudah kedaluwarsa di server.',
   ORDER_CAPACITY_REACHED: 'Antrean server sedang penuh. Hubungi penjual lewat WhatsApp.',
+  UNIQUE_CODE_EXHAUSTED: 'Semua kode unik QRIS sedang dipakai. Stok belum dipotong. Coba lagi nanti atau pesan lewat WhatsApp.',
   STORAGE_UNAVAILABLE: 'Server sedang sibuk menyimpan pesanan. Coba beberapa detik lagi.',
   IDEMPOTENCY_CONFLICT: 'Pesanan sebelumnya masih tersimpan dengan rincian berbeda. Muat ulang halaman lalu coba lagi.',
   INVALID_TRANSITION: 'Status pesanan sudah berubah dan tidak dapat diproses lagi.',
@@ -24,6 +25,7 @@ export function formatInventoryError(error) {
   return 'Terjadi kendala saat menghubungi server toko. Coba lagi sebentar lagi.';
 }
 import { hasInventoryAdminToken, getAdminSessionVersion, inventoryAdminHeaders, rejectUnauthorized } from './auth.js';
+import { isPaidStatus } from './orders.js';
 export { hasInventoryAdminToken, setInventoryAdminToken } from './auth.js';
 let reserving = false;
 let syncing = false;
@@ -65,7 +67,7 @@ async function request(action, { body, query = {}, admin = false } = {}) {
   }
   const url = body ? '/api/inventory' : `/api/inventory?${new URLSearchParams({ action, ...query })}`;
   const response = await fetch(url, {
-    method: body ? 'POST' : 'GET', cache: admin || body ? 'no-store' : 'reload',
+    method: body ? 'POST' : 'GET', cache: action === 'stock' ? 'reload' : 'no-store',
     headers: { ...(body ? { 'Content-Type': 'application/json' } : {}), ...(admin ? inventoryAdminHeaders() : {}) },
     ...(body ? { body: JSON.stringify(body) } : {}), signal: AbortSignal.timeout(8000)
   });
@@ -87,8 +89,8 @@ async function request(action, { body, query = {}, admin = false } = {}) {
 }
 function accept(order, { silent = false } = {}) {
   if (!order?.id || !['awaiting_payment', 'paid', 'processing', 'ready', 'completed', 'expired', 'cancelled'].includes(order.status) || !Array.isArray(order.items) || !order.totals) throw Error('Respons pesanan tidak valid. Coba lagi.');
-  const owned = getReservations().some(r => r.payload.id === order.id);
-  if (owned) rememberMyOrder(order.id);
+  const owned = getReservations().find(r => r.payload.id === order.id);
+  if (owned?.pending) rememberMyOrder(order.id);
   const next = { ...order, inventory: true };
   return owned ? saveOrder(next, { fromCloud: true, type: 'inventory', silent }) : saveAdminOrder(next, { silent });
 }
@@ -105,7 +107,7 @@ export async function reserveInventory(input) {
       const existing = records.find(r => r.signature === signature && known.get(r.payload.id)?.status === 'awaiting_payment');
       if (existing) {
         const recovered = await refreshInventoryOrder(existing.payload.id);
-        if (recovered.status === 'awaiting_payment') return recovered;
+        if (recovered.status === 'awaiting_payment' || isPaidStatus(recovered.status)) return recovered;
       }
     }
     if (record) {
@@ -125,9 +127,9 @@ export async function reserveInventory(input) {
       if (error.definitive) { records.splice(records.indexOf(record), 1); persist(records); }
       throw error;
     }
+    if (result.order?.id !== record.payload.id) throw Error('Respons pesanan tidak cocok.');
     const order = accept(result.order);
-    record.pending = false;
-    persist(records);
+    finishReservation(order.id);
     return order;
   } finally { reserving = false; }
 }
@@ -141,15 +143,25 @@ export async function adjustInventoryStock(productId, stock, expectedRevision) {
   }
 }
 export async function refreshInventoryStock() { return request('stock'); }
-export async function refreshInventoryOrder(id) {
+function finishReservation(id) {
+  const records = getReservations();
+  const current = records.find(r => r.payload.id === id);
+  if (current?.pending) { current.pending = false; persist(records); }
+}
+const orderReads = new Map();
+export function refreshInventoryOrder(id) {
+  if (!orderReads.has(id)) {
+    orderReads.set(id, readInventoryOrder(id).finally(() => orderReads.delete(id)));
+  }
+  return orderReads.get(id);
+}
+async function readInventoryOrder(id) {
   const record = getReservations().find(r => r.payload.id === id);
   if (!record) throw Error('Kapabilitas pesanan tidak tersedia.');
   const result = await request('order', { query: { id, capability: record.payload.capability } });
   if (result.order?.id !== id) throw Error('Respons pesanan tidak cocok.');
   const order = accept(result.order);
-  const records = getReservations();
-  const current = records.find(r => r.payload.id === id);
-  if (current) { current.pending = false; persist(records); }
+  if (record.pending) finishReservation(id);
   return order;
 }
 export async function listInventoryOrders() {
@@ -169,28 +181,32 @@ export async function transitionInventoryOrder(action, id, detail = {}) {
   const result = await request(action, { admin: true, body: { action, id, ...detail } });
   return accept(result.order);
 }
-export async function syncInventory() {
-  if (syncing) return;
+export async function syncInventory({ watchedOrderId } = {}) {
+  if (syncing) return false;
   syncing = true;
   try {
-    await refreshInventoryStock();
     if (hasInventoryAdminToken()) await listInventoryOrders();
     else {
       const known = new Map(getOrders().map(o => [o.id, o]));
-      const targets = getReservations().filter(r => r.pending || !['completed', 'expired', 'cancelled'].includes(known.get(r.payload.id)?.status));
+      const targets = getReservations().filter(r => r.payload.id !== watchedOrderId
+        && (r.pending || !['completed', 'expired', 'cancelled'].includes(known.get(r.payload.id)?.status)));
+      // Both order and list responses carry the stock snapshot.
+      if (!targets.length && !watchedOrderId) await refreshInventoryStock();
       const deadIds = new Set();
-      await Promise.all(targets.map(r => refreshInventoryOrder(r.payload.id).catch((error) => {
+      const results = await Promise.all(targets.map(r => refreshInventoryOrder(r.payload.id).catch((error) => {
         const stalePending = r.pending && !reserving && Number.isFinite(r.createdAt) && (Date.now() - r.createdAt > 120000);
         if (error?.status === 404 && error?.code === 'ORDER_NOT_FOUND' && (!r.pending || stalePending)) {
           deadIds.add(r.payload.id);
         }
         return null;
       })));
+      if (results.length && !results.some(Boolean) && !watchedOrderId) await refreshInventoryStock();
       if (deadIds.size) {
         persist(getReservations().filter(r => !deadIds.has(r.payload.id)));
         deadIds.forEach(id => forgetMyOrder(id));
         getOrders();
       }
     }
+    return true;
   } finally { syncing = false; }
 }

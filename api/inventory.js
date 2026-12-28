@@ -1,5 +1,6 @@
 import { createHash, timingSafeEqual } from 'node:crypto';
 import { INVENTORY_SCRIPT } from './lib/inventory-script.js';
+import { inventoryCommand } from './lib/inventory-kv.js';
 import { PRODUCTS as SEED_PRODUCTS } from '../scripts/core/catalog.js';
 export { INVENTORY_SCRIPT };
 
@@ -102,11 +103,14 @@ export function parseInventoryInput(req) {
   return { ok: true, input: normalize(body) };
 }
 
-export default async function handler(req, res) {
-  const isPublicStockRead = req.method === 'GET' && (!req.query?.action || req.query.action === 'stock');
+export function setInventoryHeaders(res, isPublicStockRead = false) {
   res.setHeader('Cache-Control', isPublicStockRead ? 'no-cache, must-revalidate' : 'no-store');
-  if (isPublicStockRead) res.setHeader('CDN-Cache-Control', 'no-store');
+  res.setHeader('CDN-Cache-Control', 'no-store');
   res.setHeader('Referrer-Policy', 'no-referrer');
+}
+
+export default async function handler(req, res) {
+  setInventoryHeaders(res);
   const send = (status, body) => res.status(status).json(body);
   if (!['GET', 'POST', 'OPTIONS'].includes(req.method)) return send(405, { ok: false, code: 'METHOD_NOT_ALLOWED' });
   if (req.method === 'OPTIONS') { res.setHeader('Allow', 'GET, POST, OPTIONS'); return res.status(204).end(); }
@@ -114,12 +118,14 @@ export default async function handler(req, res) {
     const parsed = parseInventoryInput(req);
     if (!parsed.ok) return send(parsed.status, parsed.body);
     const { input } = parsed;
+    if (input.action === 'stock') setInventoryHeaders(res, true);
     const url = process.env.KV_REST_API_URL && process.env.KV_REST_API_TOKEN ? process.env.KV_REST_API_URL : process.env.UPSTASH_REDIS_REST_URL;
     const token = process.env.KV_REST_API_URL && process.env.KV_REST_API_TOKEN ? process.env.KV_REST_API_TOKEN : process.env.UPSTASH_REDIS_REST_TOKEN;
     if (!url || !token) return send(503, { ok: false, code: 'STORAGE_UNAVAILABLE' });
-    const response = await fetch(url.replace(/\/$/, ''), { method: 'POST', headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' }, signal: AbortSignal.timeout(4000), body: JSON.stringify(['EVAL', INVENTORY_SCRIPT, 2, 'atelier_inventory_v1', 'atelier_settings', JSON.stringify({ ...input, seedProducts: INVENTORY_SEED_PRODUCTS })]) });
-    if (!response.ok) throw Error();
-    const envelope = await response.json();
+    const envelope = await inventoryCommand({ url, token }, [
+      'EVAL', INVENTORY_SCRIPT, 2, 'atelier_inventory_v1', 'atelier_settings',
+      JSON.stringify({ ...input, seedProducts: INVENTORY_SEED_PRODUCTS })
+    ]);
     if (envelope.error || typeof envelope.result !== 'string') throw Error();
     const result = JSON.parse(envelope.result);
     if (!object(result) || typeof result.ok !== 'boolean') throw Error();

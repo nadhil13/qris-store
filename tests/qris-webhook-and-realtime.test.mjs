@@ -33,6 +33,37 @@ afterEach(() => {
   }
 });
 
+test('only identical concurrent notifications with a reference share the pending Redis confirmation', async () => {
+  const {default:handler} = await import('../api/qris-webhook.js');
+  process.env.KV_REST_API_URL = 'http://127.0.0.1';
+  process.env.KV_REST_API_TOKEN = 'local-test';
+  process.env.QRIS_WEBHOOK_SECRET = 'test-secret';
+  const run = async body => {
+    const res = {setHeader(){},status(n){this.code=n;return this;},json(){}};
+    await handler({method:'POST',body,headers:{'x-webhook-secret':'test-secret'}},res);
+    return res.code;
+  };
+  let commands = 0, release;
+  const gate = new Promise(resolve=>{release=resolve;});
+  globalThis.fetch = async (url, options) => {
+    const cmd = JSON.parse(options.body);
+    if (cmd[2]===2) {
+      commands++;
+      await gate;
+    }
+    return {ok:true,json:async()=>({result:JSON.stringify({ok:true,order:{id:'simulated'}})})};
+  };
+  const base = {reference:'txn1',amount:50000};
+  const inputs = [base,base,base,{...base,amount:40000},{...base,orderId:'inv_alt'},{amount:50000},{amount:50000}];
+  const pending = inputs.map(run);
+  await new Promise(resolve=>setImmediate(resolve));
+  release();
+  assert.ok((await Promise.all(pending)).every(status=>status===200));
+  assert.equal(commands,5);
+  await run(base);
+  assert.equal(commands,6);
+});
+
 test('parseIndonesianAmount extracts Rupiah totals from GoPay Merchant notifications without timestamp collisions', async () => {
   const { parseIndonesianAmount } = await import('../api/qris-webhook.js');
   assert.equal(parseIndonesianAmount('11:35 Pembayaran QRIS diterima sebesar Rp173.412 dari BUDI'), 173412);
@@ -43,6 +74,16 @@ test('parseIndonesianAmount extracts Rupiah totals from GoPay Merchant notificat
   assert.equal(parseIndonesianAmount('Diterima 88.321 via QRIS'), 88321);
   assert.equal(parseIndonesianAmount('IDR 88,321.00'), 88321);
   assert.equal(parseIndonesianAmount('Pesan tanpa nominal 12:30'), null);
+  assert.equal(parseIndonesianAmount('Pembayaran QRIS gagal sebesar Rp 54.000'), null);
+  assert.equal(parseIndonesianAmount('Saldo Anda Rp 54.000'), null);
+  assert.equal(parseIndonesianAmount({ status: 'pending', amount: 54000 }), null);
+  assert.equal(parseIndonesianAmount({ gross_amount: '54000.90' }), null);
+  assert.equal(parseIndonesianAmount({ amount: '54,000.00' }), 54000);
+  for (const text of ['Transfer keluar Rp 54.000 berhasil', 'Tagihan Rp54.000', 'Pembayaran tidak diterima Rp54.000', 'Tarik saldo berhasil Rp54.000']) {
+    assert.equal(parseIndonesianAmount({ text }), null, text);
+  }
+  assert.equal(parseIndonesianAmount({ text: 'Pembayaran Rp54.000 dari pelanggan' }), 54000);
+  assert.equal(parseIndonesianAmount({ success: 'false', amount: 54000 }), null);
 });
 
 test('qris-webhook fails closed without secret/auth before reading body and confirms unique-code & single matching orders', async () => {
@@ -92,7 +133,7 @@ test('qris-webhook fails closed without secret/auth before reading body and conf
 
   // Reserve two identical-item orders -> uniqueCode makes totals distinct!
   const cap = () => Array.from(webcrypto.getRandomValues(new Uint8Array(24)), (b) => b.toString(16).padStart(2, '0')).join('');
-  const reserve = (id) => localEngine.execute({
+  const reserve = (id, paymentMethod = 'qris') => localEngine.execute({
     action: 'reserve',
     id,
     capabilityHash: 'a'.repeat(64),
@@ -101,7 +142,7 @@ test('qris-webhook fails closed without secret/auth before reading body and conf
     customer: { name: 'Pembeli', phone: '081234567890', address: '' },
     shippingId: 'pickup',
     voucherCode: '',
-    paymentMethod: 'qris',
+    paymentMethod,
     commerce: { shipping: [{ id: 'pickup', name: 'Ambil di toko', price: 0, eta: '30m' }], vouchers: [], packagingFee: 2000 }
   });
 
@@ -131,7 +172,21 @@ test('qris-webhook fails closed without secret/auth before reading body and conf
   // When uniqueCodeEnabled is false and two active orders share the exact amount, webhook fails closed AMBIGUOUS_AMOUNT
   storedSettings = { ...storedSettings, uniqueCodeEnabled: false, qris: { ...storedSettings.qris, uniqueCodeEnabled: false } };
   const d1 = reserve('ord_dup1');
+  const headers = { 'x-webhook-secret': 'gopay-webhook-secret' };
+  const amount = d1.order.totals.total;
+  assert.equal((await callWebhook('POST', { orderId: d1.order.id }, headers)).statusCode, 400);
+  assert.equal((await callWebhook('POST', { orderId: d1.order.id, invoice: 'WRONG', amount }, headers)).statusCode, 409);
+  const whatsapp = reserve('ord_whatsapp', 'whatsapp');
+  assert.equal((await callWebhook('POST', { orderId: whatsapp.order.id, amount }, headers)).statusCode, 409);
+  const confirmed = await callWebhook('POST', { amount, reference: 'TRX-A' }, headers);
+  assert.equal(confirmed.body.order.id, d1.order.id);
+  localEngine.execute({action:'advance', id:d1.order.id, expectedStatus:'paid'});
   const d2 = reserve('ord_dup2');
+  const retry = await callWebhook('POST', { amount, reference: 'TRX-A' }, headers);
+  assert.equal(retry.body.order.id, d1.order.id);
+  assert.equal(retry.body.order.status, 'processing');
+  assert.equal((await callWebhook('POST', { amount, reference: 'TRX-A', orderId:d2.order.id }, headers)).statusCode, 409);
+  reserve('ord_dup3');
   assert.equal(d1.order.totals.uniqueCode ?? 0, 0);
   assert.equal(d1.order.totals.total, d2.order.totals.total);
   const dupRes = await callWebhook(
@@ -162,6 +217,8 @@ test('qris-webhook fails closed without secret/auth before reading body and conf
   const adminGet = await callWebhook('GET', null, { authorization: 'Bearer admin-panel-secret' });
   assert.ok(Array.isArray(adminGet.body.recentEvents));
   assert.equal(adminGet.body.recentEvents[0].code, 'CONFIRMED');
+  assert.ok(Number.isInteger(adminGet.body.recentEvents[0].durationMs));
+  assert.ok(adminGet.body.recentEvents[0].durationMs >= 0);
 });
 
 test('syncInventory prunes stale 404 ORDER_NOT_FOUND reservations & setInventoryStock broadcasts snapshot', async () => {
@@ -339,6 +396,12 @@ test('checkout customer validation prevents 400 POST, .sr-only hides voucher lab
     assert.equal(getEl('admin-live-alert-banner').hidden, false);
     assert.match(getEl('admin-live-alert-banner').innerHTML, /AN2/);
     assert.match(getEl('admin-live-alert-banner').innerHTML, /Rani/);
+    incoming.status = 'processing';
+    incoming.updatedAt++;
+    incoming.payment.confirmedBy = 'gopay_merchant_webhook';
+    await listInventoryOrders();
+    app.refreshAdminDashboard();
+    assert.match(getEl('admin-live-alert-banner').innerHTML, /Pembayaran QRIS masuk/);
     assert.match(getEl('admin-section-payments').innerHTML, /admin-unique-code-toggle/);
     assert.match(getEl('admin-section-payments').innerHTML, /\/api\/qris-webhook/);
 
@@ -425,11 +488,13 @@ test('Cache-busting & BFCache/CSP config: vercel.json enforces strict CSP + reva
     assert.equal(hdr['Cross-Origin-Opener-Policy'], 'same-origin');
   }
 
-  assert.match(html, /styles\/main\.min\.css\?v=20261116-v32/);
-  assert.match(html, /scripts\/bootstrap\.min\.js\?v=20261116-v32/);
-  assert.match(html, /scripts\/app\.min\.js\?v=20261116-v32/);
+  const version = html.match(/styles\/main\.min\.css\?v=(\d{8}-v\d+)/)?.[1];
+  assert.ok(version);
+  assert.ok(html.includes('scripts/bootstrap.min.js?v=' + version));
+  assert.ok(html.includes('scripts/app.min.js?v=' + version));
+  assert.ok((await read('scripts/app.min.js')).includes('admin-ui.min.js?v=' + version));
   assert.match(bootstrap, /controllerchange/);
-  assert.match(sw, /atelier-nusantara-cache-v32/);
+  assert.ok(sw.includes('atelier-nusantara-cache-' + version.split('-')[1]));
   assert.match(sw, /url\.origin !== self\.location\.origin/);
 });
 

@@ -1,6 +1,6 @@
 import { PRODUCTS as SEED_PRODUCTS } from '../../scripts/core/catalog.js';
 import { getInMemorySettings } from '../settings.js';
-import { parseInventoryInput } from '../inventory.js';
+import { parseInventoryInput, setInventoryHeaders } from '../inventory.js';
 
 const RECLAIM_LIMIT = 128;
 const RECORD_LIMIT = 5000;
@@ -232,6 +232,7 @@ export function createLocalInventoryEngine({ getSettings = getInMemorySettings, 
             break;
           }
         }
+        if (!uniqueCode) return fail('UNIQUE_CODE_EXHAUSTED');
       }
       const totals = {
         itemCount,
@@ -311,6 +312,16 @@ export function createLocalInventoryEngine({ getSettings = getInMemorySettings, 
       const invoice = typeof input.invoice === 'string' ? input.invoice : '';
       const reqId = typeof input.id === 'string' ? input.id : '';
       const reqAmount = Number(input.amount || 0) || 0;
+      if (!Number.isSafeInteger(reqAmount) || reqAmount <= 0) return fail('INVALID_REQUEST', 400);
+      if (input.reference) {
+        for (const { order } of Object.values(state.orders)) {
+          if (order.payment?.reference !== input.reference) continue;
+          if (order.payment.method !== 'qris' || order.totals?.total !== reqAmount
+            || (reqId && reqId !== order.id) || (invoice && invoice !== order.invoice)
+            || !['paid', 'processing', 'ready', 'completed'].includes(order.status)) return fail('REFERENCE_CONFLICT');
+          return { ok: true, order: clone(order), stock: snapshot(now) };
+        }
+      }
       if (reqId) {
         const rec = state.orders[reqId];
         if (!rec) return fail('ORDER_NOT_FOUND', 404);
@@ -329,7 +340,7 @@ export function createLocalInventoryEngine({ getSettings = getInMemorySettings, 
         const matches = [];
         for (const [id, entry] of Object.entries(state.orders)) {
           const o = entry.order;
-          if (o.status === 'awaiting_payment' && state.holds[id] && now < o.expiresAt && o.totals?.total === reqAmount) {
+          if (o.payment?.method === 'qris' && o.status === 'awaiting_payment' && state.holds[id] && now < o.expiresAt && o.totals?.total === reqAmount) {
             matches.push(id);
           }
         }
@@ -338,22 +349,18 @@ export function createLocalInventoryEngine({ getSettings = getInMemorySettings, 
           targetId = matches[0];
           targetOrder = state.orders[targetId].order;
         } else {
-          const ref = typeof input.reference === 'string' ? input.reference : '';
-          if (ref) {
-            for (const entry of Object.values(state.orders)) {
-              const o = entry.order;
-              if (o.status === 'paid' && o.payment?.reference === ref && o.totals?.total === reqAmount) {
-                return { ok: true, order: clone(o), stock: snapshot(now) };
-              }
-            }
-          }
           return fail('ORDER_NOT_FOUND', 404);
         }
       } else {
         return fail('INVALID_REQUEST', 400);
       }
-      if (reqAmount > 0 && targetOrder.totals?.total !== reqAmount) return fail('AMOUNT_MISMATCH', 409);
-      if (targetOrder.status === 'paid') return { ok: true, order: clone(targetOrder), stock: snapshot(now) };
+      if (targetOrder.payment?.method !== 'qris') return fail('PAYMENT_METHOD_MISMATCH');
+      if (invoice && targetOrder.invoice !== invoice) return fail('INVOICE_MISMATCH');
+      if (targetOrder.totals?.total !== reqAmount) return fail('AMOUNT_MISMATCH');
+      if (['paid', 'processing', 'ready', 'completed'].includes(targetOrder.status)) {
+        if (input.reference && input.reference !== targetOrder.payment.reference) return fail('REFERENCE_CONFLICT');
+        return { ok: true, order: clone(targetOrder), stock: snapshot(now) };
+      }
       if (targetOrder.status !== 'awaiting_payment' || !state.holds[targetId] || now >= targetOrder.expiresAt) {
         return fail('INVALID_TRANSITION', 409);
       }
@@ -405,9 +412,7 @@ export function createLocalInventoryEngine({ getSettings = getInMemorySettings, 
   }
 
   function handleLocalInventory(req, res) {
-    const isPublicStockRead = req.method === 'GET' && !String(req.url || '').includes('action=list') && !String(req.url || '').includes('action=order');
-    res.setHeader('Cache-Control', isPublicStockRead ? 'no-cache, must-revalidate' : 'no-store');
-    res.setHeader('Referrer-Policy', 'no-referrer');
+    setInventoryHeaders(res);
     const send = (status, body) => res.status(status).json(body);
     if (!['GET', 'POST', 'OPTIONS'].includes(req.method)) return send(405, { ok: false, code: 'METHOD_NOT_ALLOWED' });
     if (req.method === 'OPTIONS') {
@@ -417,6 +422,7 @@ export function createLocalInventoryEngine({ getSettings = getInMemorySettings, 
     try {
       const parsed = parseInventoryInput(req);
       if (!parsed.ok) return send(parsed.status, parsed.body);
+      if (parsed.input.action === 'stock') setInventoryHeaders(res, true);
       const result = execute(parsed.input);
       if (!result.ok) {
         const { status, ...payload } = result;

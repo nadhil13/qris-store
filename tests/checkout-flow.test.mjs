@@ -170,6 +170,9 @@ const order = {
   shipping: null,
   items: []
 };
+renderReceiptModal({ ...order, totals: { subtotal: 78000, discount: 11700, packaging: 2000, shippingCost: 12000, uniqueCode: 123, total: 80423 } });
+const breakdown = document.getElementById('receipt-items-list').innerHTML;
+for (const amount of ['-Rp 11.700', 'Rp 2.000', 'Rp 12.000', 'Rp 123']) assert.ok(breakdown.includes(amount), amount);
 renderReceiptModal(order);
 assert.match(document.getElementById('receipt-print-contact').textContent, /1026486558368/, 'Receipt must use the order QRIS snapshot');
 const before = JSON.stringify(order);
@@ -229,6 +232,8 @@ let sharedUrl = '';
 window.open = (url) => { sharedUrl = url; };
 app.shareReceiptWhatsApp();
 assert.match(decodeURIComponent(sharedUrl), /INV-SNAPSHOT/, 'Share must reference the displayed receipt');
+assert.equal(document.getElementById('receipt-whatsapp-link').href, sharedUrl);
+assert.equal(document.getElementById('receipt-whatsapp-link').hidden, false);
 assert.doesNotMatch(decodeURIComponent(sharedUrl), /INV-UNPAID/);
 sharedUrl = '';
 renderReceiptModal(newerOrder);
@@ -285,10 +290,12 @@ globalThis.fetch = async (url, options = {}) => {
   assert.equal(url, '/api/inventory');
   const payload = JSON.parse(options.body);
   assert.equal(payload.paymentMethod, 'whatsapp');
-  return { ok: true, json: async () => ({ ok: true, order: { ...canonical, id: payload.id, payment: { method: 'whatsapp' } } }) };
+  const items = payload.items.map(item => ({ ...item, name: 'Produk uji', unitPrice: 777 }));
+  return { ok: true, json: async () => ({ ok: true, order: { ...canonical, items, id: payload.id, payment: { method: 'whatsapp' } } }) };
 };
 await app.checkoutViaWhatsApp();
 assert.match(whatsappMessage, /Status: Konfirmasi & ketersediaan lewat WhatsApp \(berlaku hingga /);
+assert.match(whatsappMessage, /Produk uji/);
 assert.doesNotMatch(whatsappMessage, /String QRIS:|00020101/);
 assert.equal(app.state.cart.length, 0);
 

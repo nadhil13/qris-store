@@ -141,6 +141,20 @@ function setAdminOrdersError(message = '') {
   `;
 }
 
+export function reportAdminOrderSync(error = null) {
+  if (!host.state.adminAuthenticated || adminOrdersSyncState === 'loading') return;
+  if (error) {
+    if (adminOrdersSyncState === 'error') return;
+    adminOrdersSyncState = 'error';
+    setAdminOrdersError(formatInventoryError(error));
+  } else {
+    if (adminOrdersSyncState !== 'error') return;
+    adminOrdersSyncState = 'ready';
+    setAdminOrdersError('');
+  }
+  refreshAdminDashboard();
+}
+
 export async function retryAdminOrdersSync() {
   adminOrdersSyncState = 'loading';
   const syncStatus = document.getElementById('admin-live-sync');
@@ -196,7 +210,12 @@ export function closeAdminDashboardModal() {
 export function switchAdminSection(sectionName) {
   host.state.activeAdminSection = sectionName;
   document.querySelectorAll('.admin-section-nav-item').forEach((btn) => {
-    btn.classList.toggle('active', btn.dataset.adminSection === sectionName);
+    const active = btn.dataset.adminSection === sectionName;
+    btn.classList.toggle('active', active);
+    if (active) {
+      btn.setAttribute?.('aria-current', 'page');
+      btn.scrollIntoView?.({inline:'nearest',block:'nearest'});
+    } else btn.removeAttribute?.('aria-current');
   });
   document.querySelectorAll('.admin-section-view').forEach((sec) => {
     sec.hidden = sec.id !== `admin-section-${sectionName}`;
@@ -213,7 +232,8 @@ let adminBaselineCaptured = false;
 let adminWebhookStatus = { configured: null, endpoint: '/api/qris-webhook', recentEvents: [] };
 
 function describeWebhookEvent(ev) {
-  const timeStr = ev?.at ? new Date(ev.at).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit', second: '2-digit' }) : '-';
+  const time = ev?.at ? new Date(ev.at).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit', second: '2-digit' }) : '-';
+  const timeStr = Number.isSafeInteger(ev?.durationMs) ? `${time} · Proses server ${ev.durationMs} ms` : time;
   const amt = ev?.amount ? `Rp ${Number(ev.amount).toLocaleString('id-ID')}` : '';
   if (ev?.status === 200 || ev?.code === 'CONFIRMED') {
     return `${timeStr} · OK (Lunas): ${escapeHTML(ev.invoice || ev.orderId || '')} ${amt}`.trim();
@@ -225,7 +245,7 @@ function describeWebhookEvent(ev) {
     return `${timeStr} · Gagal 400: Format isi Body bukan JSON/teks valid (pakai Tipe konten text/plain).`;
   }
   if (ev?.code === 'AMOUNT_NOT_FOUND') {
-    return `${timeStr} · Gagal 400: Nominal Rp tidak ditemukan dari teks (${escapeHTML(ev.snippet || '-')}).`;
+    return `${timeStr} · Gagal 400. Periksa nominal dan status pembayaran di notifikasi (${escapeHTML(ev.snippet || '-')}).`;
   }
   if (ev?.code === 'ORDER_NOT_FOUND') {
     return `${timeStr} · 404: Nominal terbaca ${amt || '-'}, tetapi tidak ada pesanan QRIS aktif dengan nominal tepat itu.`;
@@ -282,7 +302,7 @@ export async function checkWebhookStatus({ manual = false } = {}) {
       cache: 'no-store',
       headers: hasInventoryAdminToken() ? inventoryAdminHeaders() : {}
     });
-    if (!res.ok) return adminWebhookStatus;
+    if (!res.ok) throw new Error('WEBHOOK_LOG_UNAVAILABLE');
     const data = await res.json();
     adminWebhookStatus = {
       configured: Boolean(data?.configured),
@@ -291,7 +311,9 @@ export async function checkWebhookStatus({ manual = false } = {}) {
     };
     renderWebhookStatusBadge();
     if (manual) host.showToast('Log webhook server diperbarui.');
-  } catch { }
+  } catch {
+    if (manual) host.showToast('Log webhook gagal dimuat. Periksa koneksi dan coba lagi.');
+  }
   return adminWebhookStatus;
 }
 
@@ -373,10 +395,11 @@ function syncAdminOrderAlerts(orders) {
   const freshPaidOrders = [];
   for (const o of orders) {
     const prevStatus = knownAdminOrderStates.get(o.id);
-    if (prevStatus === undefined) {
-      if (isOpenStatus(o.status)) freshOrders.push(o);
-    } else if (prevStatus === STATUS.AWAITING && o.status === STATUS.PAID && o.payment?.confirmedBy !== 'admin') {
+    if ((prevStatus === undefined || prevStatus === STATUS.AWAITING) && isPaidStatus(o.status)
+      && o.payment?.method === 'qris' && o.payment.confirmedBy !== 'admin') {
       freshPaidOrders.push(o);
+    } else if (prevStatus === undefined) {
+      if (isOpenStatus(o.status)) freshOrders.push(o);
     }
     knownAdminOrderStates.set(o.id, o.status);
   }
@@ -528,7 +551,7 @@ export function refreshAdminDashboard() {
     } else if (adminOrdersSyncState === 'error') {
       syncStatus.textContent = 'Gagal sinkronisasi server · data lokal ditampilkan';
     } else {
-      syncStatus.textContent = 'Sinkronisasi aktif · server diperiksa tiap 2 detik saat dasbor terbuka';
+      syncStatus.textContent = 'Cek pesanan tiap 2 detik';
     }
   }
 
@@ -1089,7 +1112,7 @@ export function renderAdminPaymentsSection({ force = false } = {}) {
           </div>
         </div>
         <p style="font-size:0.8rem; color:var(--ink-secondary); line-height:1.5; margin:0;">
-          Tetap gunakan QRIS GoPay Merchant Anda sendiri tanpa penyedia gateway lain. Saat HP kasir menerima notifikasi dana masuk dari <strong>GoPay Merchant</strong>, aplikasi penerus notifikasi (seperti MacroDroid di Android) mengirim nominal masuk ke endpoint aman di bawah ini agar pesanan langsung berstatus Lunas dan struk terbuka otomatis di HP pembeli.
+          HP kasir dapat meneruskan notifikasi dana masuk dari <strong>GoPay Merchant</strong> lewat MacroDroid. Server mencocokkan nominal dengan pesanan QRIS yang masih aktif. Jika notifikasi terlambat atau nominalnya sama, periksa mutasi sebelum mengonfirmasi secara manual.
         </p>
 
         <label class="webhook-toggle-row" for="admin-unique-code-toggle">
@@ -1097,7 +1120,7 @@ export function renderAdminPaymentsSection({ force = false } = {}) {
           <div>
             <strong style="display:block; font-size:0.84rem; color:var(--ink-primary);">Aktifkan kode unik 3 digit (Rp 101 sampai Rp 999)</strong>
             <span style="display:block; font-size:0.76rem; color:var(--ink-secondary); line-height:1.45;">
-              Menambahkan angka unik ke total tagihan QRIS tiap pesanan aktif agar dua pembeli dengan nominal belanja sama tidak pernah tertukar saat diverifikasi oleh webhook GoPay Merchant.
+              Menambahkan kode ke total QRIS agar pesanan aktif dengan nilai belanja sama lebih mudah dibedakan.
             </span>
           </div>
         </label>
@@ -1107,7 +1130,7 @@ export function renderAdminPaymentsSection({ force = false } = {}) {
         <div style="font-size:0.78rem; color:var(--ink-secondary); line-height:1.6;">
           <strong style="color:var(--ink-primary); display:block; margin-bottom:4px;">Langkah singkat di HP Android kasir:</strong>
           <div>1. Pasang env <code>QRIS_WEBHOOK_SECRET</code> di pengaturan proyek Vercel lalu redeploy.</div>
-          <div>2. Di MacroDroid (Android), buat Pemicu: <em>Notifikasi Diterima</em> dari aplikasi <strong>GoPay Merchant</strong> (isi filter Berisi: <code>Rp</code>).</div>
+          <div>2. Di MacroDroid, pilih <em>Notifikasi Diterima</em> dari <strong>GoPay Merchant</strong>. Teruskan hanya notifikasi pembayaran masuk yang berhasil. Abaikan promo, saldo, dan transaksi gagal.</div>
           <div>3. Buat Tindakan: <em>Permintaan HTTP (POST)</em> ke URL:</div>
           <div class="webhook-code-box" style="margin:6px 0;">${escapeHTML(webhookUrl)}</div>
           <div>4. Di tab <em>Parameter header</em> tambah <code>X-Webhook-Secret: &lt;QRIS_WEBHOOK_SECRET&gt;</code>. Di tab <em>Badan konten</em>, pilih Tipe konten <code>text/plain</code> dan isi <code>[not_title] [notification]</code> (atau JSON <code>{"title":"[not_title]","text":"[notification]"}</code>). Jika HP kasir belum disambungkan, admin tetap dapat menekan <strong>Konfirmasi Lunas</strong> sekali ketuk di tab Pesanan.</div>

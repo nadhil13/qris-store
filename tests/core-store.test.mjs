@@ -46,6 +46,13 @@ assert.equal(cart[0].key, key2, 'Variant 2 still in cart');
 
 // 3. Totals computation
 const resolved = resolveLines(cart, PRODUCTS);
+for (const catalog of [[], [{ ...p1, variants: [p1.variants[0]] }]]) {
+  const stale = resolveLines(cart, catalog);
+  assert.equal(stale.length, 1, 'A stale line must remain removable');
+  assert.equal(stale[0].available, false);
+  assert.equal(computeTotals({ lines: stale }).total, 0);
+  assert.deepEqual(setLineQty(cart, stale[0].key, 0, catalog), []);
+}
 const totals = computeTotals({
   lines: resolved,
   shipping: { id: 'instant', name: 'GoSend Instan', price: 15000 },

@@ -4,7 +4,7 @@ Handler Node tersedia di `api/`; preview memakai `server.js`. Respons inventori 
 
 ## Inventori transaksional — `/api/inventory`
 
-Semua operasi membutuhkan Redis REST. Kegagalan storage memberi 503, tanpa fallback memori.
+Di produksi semua operasi membutuhkan Redis REST. Kegagalan penyimpanan memberi 503. Adaptor pengembangan `node server.js` tanpa konfigurasi KV memakai memori sementara.
 
 ### GET
 
@@ -19,11 +19,30 @@ JSON dibatasi 64 KB. Klien tidak boleh mengirim harga atau total.
 - `reserve`: `id`, `capability`, `items`, `customer`, `shippingId`, `voucherCode`, `paymentMethod`. Item berisi `productId`, `variant`, `qty`, `note`; customer berisi `name`, `phone`, `address`. Metode `qris` atau `whatsapp`. ID dan kapabilitas dibuat kriptografis oleh klien dan dipersist sebelum request. Kuantitas integer 1–99, maksimum 100 baris, agregat per produk maksimum 99. Server membaca harga/varian dari katalog, menghitung total dan deadline 10 menit dari Redis TIME, lalu menyimpan hold serta pengurangan stok dalam satu Lua EVAL.
 - Retry `reserve` harus memakai ID, kapabilitas, dan input yang sama. Perubahan input pada ID sama memberi 409 `IDEMPOTENCY_CONFLICT`. Jangan membuat ID baru setelah timeout ambigu.
 - `confirm`: `id`, `reference` opsional; membutuhkan admin.
-- `cancel`: `id`, `note` opsional; membutuhkan admin. Mengembalikan stok satu kali; order completed/expired tidak dapat dibatalkan.
+- `cancel` memerlukan admin, `id` dan catatan `note` opsional. Pembatalan mengembalikan stok sekali, termasuk untuk pesanan selesai. Pembatalan pesanan kedaluwarsa tidak mengembalikan stok lagi.
 - `advance`: `id`, `expectedStatus` (`paid`, `processing`, atau `ready`); membutuhkan admin. Urutan berikutnya adalah processing, ready, completed.
 - `adjust`: `productId`, `stock` (integer nonnegatif atau null), `expectedRevision`; membutuhkan admin. Mengubah stok *tersedia*, bukan total termasuk hold. Konflik revisi memberi 409; refresh dan minta keputusan admin lagi, jangan retry mutasi otomatis. Perubahan mode terbatas/tidak terbatas ditolak selama ada order aktif terkait.
 
-Admin memakai `Authorization: Bearer <INVENTORY_ADMIN_TOKEN>`. Secret tidak dikirim melalui query atau disimpan browser secara permanen. Token salah memberi 401; secret server belum disetel memberi 503. Respons berhasil menyertakan `ok: true`, snapshot `stock`, dan `order`/`orders` sesuai operasi. Error memiliki `ok: false` dan `code`; kapasitas/backlog/storage dapat memberi 503. Konfirmasi pembayaran masih manual, bukan bukti settlement provider.
+Admin memakai `Authorization: Bearer <INVENTORY_ADMIN_TOKEN>`. Token disimpan di memori halaman. Token salah memberi 401 dan konfigurasi kosong memberi 503. Respons berhasil menyertakan `ok: true`, snapshot `stock`, dan `order` atau `orders` sesuai operasi. Respons kesalahan menyertakan `ok: false` dan `code`.
+
+Saat kode unik QRIS diaktifkan, server memilih tambahan Rp101 hingga Rp999 yang menghasilkan total berbeda dari reservasi aktif. Jika seluruh nominal yang mungkin sudah terpakai, respons 409 `UNIQUE_CODE_EXHAUSTED` membatalkan pembuatan reservasi baru tanpa mengurangi stok.
+
+Browser admin dan toko menggunakan origin yang sama dengan API. Endpoint pesanan privat, perubahan pengaturan dan webhook tidak memberikan izin baca lintas origin untuk browser. GET pengaturan publik tetap tersedia lintas origin. Permintaan webhook langsung dari server atau aplikasi Android tetap memakai header autentikasi.
+
+## Notifikasi pembayaran QRIS di `/api/qris-webhook`
+
+GET publik mengembalikan status konfigurasi. Dengan token admin, GET juga menyertakan hingga 10 kejadian terbaru. `at` adalah waktu masuk ke handler dalam milidetik Unix. `durationMs` mengukur waktu hingga keputusan server, sebelum penyimpanan log. Log lama bisa tidak memiliki durasi.
+
+POST memerlukan header `X-Webhook-Secret` atau Bearer dengan nilai `QRIS_WEBHOOK_SECRET` dan isi maksimal 16 KiB. Contoh JSON untuk simulasi lokal dengan data fiktif
+
+```json
+{"amount":68300,"status":"paid","orderId":"inv_contoh","reference":"contoh-transaksi-01"}
+```
+
+- Nominal rupiah bulat positif wajib ada, termasuk saat mengirim `orderId` atau `invoice`. Semua pengenal yang dikirim harus cocok. Jika status dikirim, gunakan status sukses seperti `paid`. Teks notifikasi masuk seperti `Pembayaran QRIS diterima Rp68.300` juga didukung.
+- Kirim `reference` unik dari sumber transaksi dan gunakan nilai yang sama setiap kali mengulang pengiriman. Pengulangan dengan referensi dan data yang cocok mengembalikan pesanan lama, termasuk setelah status maju. Referensi yang bertentangan menghasilkan 409.
+- Tanpa ID dan invoice, server mencocokkan nominal dengan satu reservasi QRIS aktif. Tidak ada kecocokan menghasilkan 404. Beberapa kecocokan menghasilkan 409 `AMBIGUOUS_AMOUNT`. Nominal atau status yang tidak dapat dipastikan menghasilkan 400 `AMOUNT_NOT_FOUND`.
+- Tanpa referensi, notifikasi berulang atau terlambat dapat tertukar dengan pesanan baru bernominal sama. Kode unik membantu membedakan pesanan aktif. Cocokkan transaksi yang meragukan dengan catatan merchant sebelum melakukan konfirmasi manual.
 
 ## Settings — `/api/settings`
 

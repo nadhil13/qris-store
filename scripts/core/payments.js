@@ -90,22 +90,28 @@ export function cancelOrderById(orderId, { by = 'admin', note = '' } = {}) {
   return { ok: true, order: saved };
 }
 
-// Watches one order: 1s ticks for the countdown, expiry sweep, provider polling
-// every 2s, and instant updates from other tabs. Returns a stop function.
-export function watchOrder(orderId, { onUpdate, onTick, onError } = {}) {
+export function watchOrder(orderId, { onUpdate, onTick, onError, onConnectionChange } = {}) {
   let last = getOrder(orderId);
   let stopped = false;
   let polling = false;
+  let failures = 0;
+  let nextCheck = 0;
+  const doc = globalThis.document;
+  const win = globalThis.window;
   const nowMs = () => (typeof getServerNow === 'function' ? getServerNow() : Date.now());
 
   const stopAll = () => {
     stopped = true;
     unsubscribe();
     clearInterval(tick);
-    clearInterval(poll);
+    doc?.removeEventListener?.('visibilitychange', resume);
+    win?.removeEventListener?.('focus', resume);
+    win?.removeEventListener?.('online', resume);
+    win?.removeEventListener?.('pageshow', resume);
   };
 
   const push = () => {
+    if (stopped) return;
     const fresh = getOrder(orderId);
     if (!fresh) return;
     if (!last || fresh.status !== last.status || fresh.updatedAt !== last.updatedAt) {
@@ -119,7 +125,7 @@ export function watchOrder(orderId, { onUpdate, onTick, onError } = {}) {
   };
 
   const checkServerOrder = async () => {
-    if (stopped || polling || !last) return;
+    if (stopped || polling || !last || doc?.visibilityState === 'hidden') return;
     if (last.status !== STATUS.AWAITING) {
       stopAll();
       return;
@@ -128,47 +134,59 @@ export function watchOrder(orderId, { onUpdate, onTick, onError } = {}) {
     try {
       if (isInventoryOrder(last)) {
         await refreshInventoryOrder(orderId);
+        if (stopped) return;
+        if (failures) onConnectionChange?.(true);
+        failures = 0;
         push();
         return;
       }
       const result = await provider.check(last);
       if (result && result.paid) confirmPayment(orderId, { by: provider.id, reference: result.reference || '' });
     } catch (err) {
+      if (stopped) return;
       if (err?.status === 404 && err?.code === 'ORDER_NOT_FOUND') {
         stopAll();
         onError && onError(err);
       } else {
-        console.warn('Cek status pembayaran gagal', err);
+        failures++;
+        onConnectionChange?.(false);
+        nextCheck = Date.now() + Math.min(8000, 1000 * 2 ** failures);
       }
     } finally {
       polling = false;
     }
   };
 
+  const resume = () => {
+    if (doc?.visibilityState === 'hidden') return;
+    nextCheck = 0;
+    checkServerOrder();
+  };
   const unsubscribe = subscribe((change) => {
     if (change.domain === 'orders' && (!change.id || change.id === orderId)) push();
   });
 
   const tick = setInterval(() => {
-    if (stopped || !last) return;
+    if (stopped || !last || doc?.visibilityState === 'hidden') return;
     if (last.status !== STATUS.AWAITING) {
       stopAll();
       return;
     }
     const now = nowMs();
     const msLeft = remainingMs(last, now);
-    if (msLeft <= 0) {
-      if (isInventoryOrder(last)) {
-        checkServerOrder();
-      } else {
-        sweepExpiredOrders(now);
-        push();
-      }
+    if (msLeft <= 0 && !isInventoryOrder(last)) {
+      sweepExpiredOrders(now);
+      push();
+    } else if (Date.now() >= nextCheck) {
+      checkServerOrder();
     }
-    onTick && onTick(msLeft, last);
+    if (!stopped) onTick?.(msLeft, last);
   }, 1000);
 
-  const poll = setInterval(checkServerOrder, 2000);
+  doc?.addEventListener?.('visibilitychange', resume);
+  win?.addEventListener?.('focus', resume);
+  win?.addEventListener?.('online', resume);
+  win?.addEventListener?.('pageshow', resume);
 
   if (last && onTick && last.status === STATUS.AWAITING) {
     const now = nowMs();

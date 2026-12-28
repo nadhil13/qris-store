@@ -756,7 +756,7 @@ test('Footer redesign: semantic dark editorial grid, collapsible #privasi, 44px 
   assert.match(htmlSource, /id="footer-whatsapp-link"[^>]*data-store-whatsapp/);
   assert.match(
     htmlSource,
-    /<button type="button" class="footer-meta-btn" id="footer-privacy-trigger" aria-expanded="false" aria-controls="privasi" data-action="toggleFooterPrivacy">/
+    /<button type="button" class="footer-meta-btn" id="footer-privacy-trigger" aria-expanded="false"\s+aria-controls="privasi" data-action="toggleFooterPrivacy">/
   );
   assert.match(
     htmlSource,

@@ -54,6 +54,20 @@ test('owned WhatsApp tracker resumes the same reservation without a POST', async
  await app.openOrderTrackerModal();
  assert.equal(posts, 0);
  assert.match(document.getElementById('checkout-whatsapp-link').href || '', /No.%20Invoice/);
+ const unrelated = [{ key: 'lain::', productId: 'lain', qty: 1 }];
+ app.state.cart = unrelated;
+ store.saveCart(unrelated);
+ const originalOpen = window.open;
+ window.open = () => ({ location: {} });
+ try {
+   await app.openOrderTrackerModal();
+   assert.equal(posts, 0);
+   assert.deepEqual(store.getCart(), unrelated, 'Resuming WhatsApp keeps new purchases');
+   assert.equal(document.getElementById('checkout-whatsapp-link').hidden, true);
+ } finally {
+   window.open = originalOpen;
+   app.state.cart = [];
+ }
 });
 
 test('blurred dirty settings form survives dashboard polling', () => {

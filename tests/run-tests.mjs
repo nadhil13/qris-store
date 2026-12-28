@@ -1,9 +1,22 @@
-import './qris.test.mjs';
-import './accessibility.test.mjs';
-import './test-qris-render.mjs';
-import './checkout-flow.test.mjs';
-import './core-store.test.mjs';
-import './catalog-contract.test.mjs';
-import './verify-assets.mjs';
+import { spawnSync } from 'node:child_process';
 
-console.log('All tests passed');
+// Each suite owns its browser mocks, timers and process lifetime.
+const suites = [
+  'qris.test.mjs',
+  'accessibility.test.mjs',
+  'test-qris-render.mjs',
+  'checkout-flow.test.mjs',
+  'core-store.test.mjs',
+  'catalog-contract.test.mjs',
+  'verify-assets.mjs',
+  'frontend-recovery.test.mjs',
+  'frontend-ui-recovery.test.mjs',
+  'production-mode.test.mjs',
+  'qris-webhook-and-realtime.test.mjs'
+];
+const result = spawnSync(process.execPath, ['--test', ...suites.map(name => 'tests/' + name)], {
+  cwd: new URL('../', import.meta.url),
+  stdio: 'inherit'
+});
+if (result.error) throw result.error;
+process.exitCode = result.status ?? 1;

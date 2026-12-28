@@ -1,4 +1,4 @@
-const CACHE_NAME = 'atelier-nusantara-cache-v32';
+const CACHE_NAME = 'atelier-nusantara-cache-v34';
 const ASSETS_TO_CACHE = [
   './',
   './index.html',

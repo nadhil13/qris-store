@@ -1,11 +1,9 @@
 # Atelier Nusantara
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-C25E3B.svg)](LICENSE)
-[![Static site](https://img.shields.io/badge/site-static-2A402D.svg)](https://github.com/nadhil13/qris-store)
-[![Frontend demo](https://img.shields.io/badge/status-frontend%20demo-3D583F.svg)](https://github.com/nadhil13/qris-store)
 [![CI](https://github.com/nadhil13/qris-store/actions/workflows/ci.yml/badge.svg)](https://github.com/nadhil13/qris-store/actions/workflows/ci.yml)
 
-Atelier Nusantara adalah storefront commerce statis dengan rasa editorial untuk kurasi makanan, minuman, kriya, fashion, gadget, dan produk digital. Proyek ini dibuat untuk pengalaman belanja yang tenang, jelas, dan tetap praktis di layar desktop maupun ponsel.
+Atelier Nusantara adalah toko daring untuk makanan, minuman, kriya, fashion, gadget, dan produk digital. Halaman toko memakai JavaScript di browser. API Node menangani reservasi stok, pesanan, pengaturan toko dan konfirmasi pembayaran.
 
 ![Atelier Nusantara storefront](page-shot.png)
 
@@ -22,20 +20,20 @@ Atelier Nusantara adalah storefront commerce statis dengan rasa editorial untuk 
 
 ## Menjalankan secara lokal
 
-Proyek ini tidak memakai `package.json`. Jalankan server HTTP sederhana dari folder proyek:
+Jalankan perintah ini dari folder proyek dengan Node.js. Tanpa KV, server pengembangan menyimpan inventori di memori sampai proses berhenti.
 
 ```cmd
-cd /d "C:\Users\USER\Downloads\WEBSITE\TEST-PAYMENT"
-python -m http.server 5500
+node scripts/build-assets.mjs
+node server.js
 ```
 
-Buka [http://localhost:5500/index.html](http://localhost:5500/index.html).
+Buka [toko lokal](http://localhost:3000/). Sesuaikan port bila `PORT` telah diatur.
 
 Jangan membuka `index.html` langsung dengan `file://`, karena module JavaScript, service worker, dan beberapa fitur browser membutuhkan HTTP server.
 
 ## Verifikasi lokal
 
-Jalankan pemeriksaan syntax dan test suite dependency-free:
+Jalankan pemeriksaan dasar setelah membangun aset.
 
 ```cmd
 node --check scripts\app.js
@@ -45,46 +43,26 @@ node tests\run-tests.mjs
 
 ## Membuka admin
 
-Gunakan URL berikut:
-
-```text
-http://localhost:5500/index.html?admin=1
-```
-
-Kredensial demo saat ini:
-
-- Username: `admin`
-- Password: `atelier2026`
-
-Kredensial tersebut tertanam di frontend dan hanya cocok untuk demo lokal. Jangan memakai konfigurasi ini untuk toko publik tanpa backend, autentikasi server, dan penyimpanan rahasia yang benar.
+Atur `INVENTORY_ADMIN_TOKEN` di lingkungan server sebelum menjalankannya. Buka [panel admin lokal](http://localhost:3000/?admin=1) dan masukkan token tersebut. Lihat [panduan deployment](DEPLOYMENT.md) untuk konfigurasi server dan KV.
 
 ## QRIS dan pembayaran
 
-Implementasi QRIS di repository ini berjalan di browser. Sistem dapat:
+Browser menggunakan data pesanan yang diterbitkan server untuk menjalankan langkah berikut.
 
 1. Membaca payload QRIS EMVCo yang valid.
 2. Mengubah QRIS statis menjadi payload dengan nominal dinamis.
 3. Menghasilkan ulang CRC16 dan merender QR code.
 4. Menampilkan alur pembayaran dan konfirmasi pesanan.
 
-QRIS dinamis yang benar-benar memverifikasi settlement tetap membutuhkan koneksi ke provider pembayaran atau backend merchant. Gambar QRIS saja tidak menjamin transaksi dapat dikonversi atau diverifikasi otomatis.
+Admin dapat mengonfirmasi pembayaran secara manual. Untuk penerusan notifikasi merchant, lihat [API webhook QRIS](API.md). Toko mencatat waktu masuk dan durasi proses di panel Pembayaran.
 
 ## Batas realtime
 
-Realtime yang tersedia adalah realtime antar-tab pada browser dan perangkat yang sama. Data operasional disimpan di `localStorage`, sehingga:
-
-- tab lain dapat menerima perubahan katalog, storefront, dan pesanan;
-- perangkat lain tidak otomatis menerima perubahan;
-- data dapat hilang jika storage browser dibersihkan;
-- aplikasi belum menyediakan otorisasi multi-user atau audit log server.
-
-Untuk produksi, gunakan backend dan database dengan autentikasi, validasi server, webhook pembayaran, serta kontrol akses admin.
+Tab dalam satu browser menerima sinyal perubahan melalui `BroadcastChannel` atau event `storage`. Perangkat berbeda mengecek API secara berkala. Layar QRIS yang terlihat mengecek pesanan tiap detik selama koneksi lancar. Menghapus data browser dapat menghilangkan akses pembeli ke pelacak pesanan.
 
 ## Disclaimer demo dan QRIS
 
-Repository ini adalah implementasi frontend untuk demonstrasi alur storefront. Data pesanan, katalog, kredensial admin, dan konfigurasi QRIS contoh tidak boleh dianggap sebagai sistem produksi.
-
-Konversi payload QRIS di browser tidak sama dengan konfirmasi pembayaran. Status pesanan pada demo berasal dari alur aplikasi dan tidak membuktikan settlement dari bank atau penyedia pembayaran. Sebelum digunakan secara komersial, mintalah persetujuan merchant, uji provider secara resmi, dan pindahkan validasi pembayaran ke server.
+Katalog dan QRIS bawaan digunakan untuk demonstrasi. Status pesanan dan notifikasi Android tidak membuktikan settlement dari bank. Sebelum digunakan secara komersial, uji integrasi dengan penyedia dan cocokkan transaksi terhadap catatan merchant.
 
 ## Roadmap
 
@@ -92,8 +70,8 @@ Konversi payload QRIS di browser tidak sama dengan konfirmasi pembayaran. Status
 - [x] Workspace admin full-viewport.
 - [x] Sinkronisasi antar-tab pada satu perangkat.
 - [x] Parser dan generator payload QRIS EMVCo.
-- [ ] Autentikasi admin berbasis server.
-- [ ] Database katalog dan pesanan lintas perangkat.
+- [x] Autentikasi admin berbasis server.
+- [x] Database katalog dan pesanan lintas perangkat dengan Redis.
 - [ ] Webhook settlement pembayaran.
 - [ ] Upload aset QRIS dengan validasi server.
 - [x] Test suite otomatis dependency-free.

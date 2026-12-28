@@ -70,6 +70,20 @@ export async function startRedisRestBridge(redisPort) {
   const token = randomBytes(32).toString('hex');
   const expected = Buffer.from(`Bearer ${token}`);
   const sockets = new Set();
+  const errors = new Map();
+  // A loopback client per command can overflow the Windows Redis TCP accept queue.
+  const waiting = [];
+  let active = 0;
+  async function execute(command) {
+    if (active >= 32) await new Promise(resolve => waiting.push(resolve));
+    else active++;
+    try {
+      return await redisCommand(redisPort, command, sockets);
+    } finally {
+      if (waiting.length) waiting.shift()();
+      else active--;
+    }
+  }
   const clients = new Set();
   const server = http.createServer(async (req, res) => {
     const reply = (status, body) => {
@@ -97,8 +111,12 @@ export async function startRedisRestBridge(redisPort) {
       if (!Array.isArray(command) || command.length === 0 || !command.every(v => typeof v === 'string' || (typeof v === 'number' && Number.isFinite(v)))) {
         return reply(400, { error: 'Expected Redis command array' });
       }
-      try { reply(200, { result: await redisCommand(redisPort, command, sockets) }); }
-      catch (error) { reply(200, { error: error.message }); }
+      try { reply(200, { result: await execute(command) }); }
+      catch (error) {
+        const key = error.code || error.message.split(' ')[0];
+        errors.set(key, (errors.get(key) || 0) + 1);
+        reply(200, { error: error.message });
+      }
     } catch { reply(400, { error: 'Invalid request' }); }
   });
   server.requestTimeout = 15000;
@@ -114,6 +132,7 @@ export async function startRedisRestBridge(redisPort) {
   return {
     url: `http://127.0.0.1:${server.address().port}/`, token,
     async close() {
+      if (errors.size) console.log('Redis bridge errors', Object.fromEntries(errors));
       const closed = new Promise(resolve => server.close(resolve));
       for (const socket of sockets) socket.destroy();
       for (const socket of clients) socket.destroy();

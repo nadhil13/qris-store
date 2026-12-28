@@ -12,6 +12,73 @@ const response = body => ({ ok: true, status: 200, json: async () => ({ ok: true
 const key = 'an.inventory.reservations.v1';
 const seedReservation = (id, pending = true) => data.set(key, JSON.stringify([{ pending, signature: JSON.stringify({ items: [] }), payload: { action: 'reserve', id, capability: 'secret', items: [] } }]));
 
+test('concurrent order reads share a request and never undo archiving or reorder the tracker', async () => {
+  const id = 'inv_archive';
+  seedReservation(id, false);
+  store.rememberMyOrder(id);
+  store.saveOrder(order(id), {fromCloud:true});
+  store.forgetMyOrder(id);
+  let reads = 0;
+  globalThis.fetch = async () => { reads++; return response({order:order(id, 'ready', 2)}); };
+  await Promise.all([inventory.refreshInventoryOrder(id), inventory.refreshInventoryOrder(id)]);
+  assert.equal(reads, 1);
+  assert.equal(store.getMyOrderIds().includes(id), false);
+  assert.equal(store.getOrder(id).status,'ready');
+});
+
+test('an active checkout checks on return, skips hidden ticks, and stops after a single paid update', async t => {
+  t.mock.timers.enable({apis:['setInterval']});
+  const id = 'inv_return';
+  seedReservation(id, false);
+  store.saveOrder(order(id), {fromCloud:true});
+  globalThis.document = Object.assign(new EventTarget(), {visibilityState:'hidden'});
+  t.after(() => { delete globalThis.document; });
+  const reads = [];
+  globalThis.fetch = async url => {
+    reads.push(url.split('=')[1].split('&')[0]);
+    return response({order:order(id,'processing',2),stock:{revision:1,products:{}}});
+  };
+  const updates = [];
+  const stop = payments.watchOrder(id,{onUpdate: o => updates.push(o.status)});
+  t.after(stop);
+  t.mock.timers.tick(3000);
+  assert.deepEqual(reads, []);
+  document.visibilityState = 'visible';
+  document.dispatchEvent(new Event('visibilitychange'));
+  await inventory.syncInventory({watchedOrderId:id});
+  await new Promise(resolve => setImmediate(resolve));
+  t.mock.timers.tick(3000);
+  assert.deepEqual(reads.filter(r => r === 'order'), ['order']);
+  assert.deepEqual(updates,['processing']);
+});
+
+test('a slow request settling after checkout closes never reopens a receipt', async () => {
+  const id = 'inv_closed';
+  seedReservation(id,false);
+  store.saveOrder({...order(id),expiresAt:Date.now()-1}, {fromCloud:true});
+  let finish;
+  globalThis.fetch = () => new Promise(resolve => { finish=resolve; });
+  const updates = [];
+  const stop = payments.watchOrder(id,{onTick() {}, onUpdate:o=>updates.push(o.status)});
+  stop();
+  finish(response({order:order(id,'paid',3)}));
+  await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(updates, []);
+});
+
+test('retry after an ambiguous payment returns the paid hold instead of creating another bill', async () => {
+  const id = 'inv_just_paid';
+  seedReservation(id, false);
+  store.saveOrder(order(id), {fromCloud:true});
+  const calls = [];
+  globalThis.fetch = async (_,options) => {
+    calls.push(options.method);
+    return response({order:order(id,'paid',2)});
+  };
+  await inventory.reserveInventory({items:[]});
+  assert.deepEqual(calls,['GET']);
+});
+
 test('refresh recovers a pending reservation and buyer ownership', async () => {
   seedReservation('inv_recover');
   globalThis.fetch = async () => response({ order: order('inv_recover') });

@@ -66,7 +66,10 @@ try {
   const info = await redisCommand(port, ['INFO', 'server']);
   console.log(`Real Redis ${info.match(/^redis_version:(.+)$/m)?.[1].trim() || 'unknown'}; isolated loopback runtime, persistence disabled.`);
   bridge = await startRedisRestBridge(port);
-  const child = launch(process.execPath, ['--test', 'tests/inventory-api.test.mjs'], {
+  const args = process.argv[2] === '--checkout'
+    ? ['tests/helpers/checkout-burst.mjs', process.argv[3] || '100', process.argv[4] || 'warm']
+    : ['--test', 'tests/inventory-api.test.mjs'];
+  const child = launch(process.execPath, args, {
     stdio: 'inherit',
     env: { ...process.env, INVENTORY_TEST_REDIS_URL: bridge.url, INVENTORY_TEST_REDIS_TOKEN: bridge.token }
   });

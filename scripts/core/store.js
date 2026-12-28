@@ -168,10 +168,10 @@ export function setInventoryStock(snapshot) {
   if (!snapshot || !Number.isSafeInteger(snapshot.revision) || snapshot.revision < 0
     || !snapshot.products || typeof snapshot.products !== 'object' || Array.isArray(snapshot.products)
     || Object.values(snapshot.products).some(stock => stock !== null && (!Number.isSafeInteger(stock) || stock < 0 || stock > 1e9))) return false;
+  if (inventoryStock && snapshot.revision < inventoryStock.revision) return false;
   if (Number.isFinite(snapshot.serverTime)) {
     serverTimeOffset = Number(snapshot.serverTime) - Date.now();
   }
-  if (inventoryStock && snapshot.revision < inventoryStock.revision) return false;
   if (inventoryStock && sameInventorySnapshot(inventoryStock, snapshot)) return true;
   inventoryStock = structuredClone(snapshot);
   announce('products', { type: 'inventory-stock', snapshot: structuredClone(inventoryStock) });

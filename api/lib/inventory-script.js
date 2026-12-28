@@ -60,11 +60,14 @@ local function run()
     for id,p in pairs(catalog) do state.stock[id]=p.stock==nil and cjson.null or p.stock end
   end
   if state.version~=1 or not integer(state.revision,9007199254740000) or not integer(state.sequence,9007199254740000) or type(state.stock)~='table' or type(state.holds)~='table' or type(state.orders)~='table' then error('Invalid inventory state') end
+  local initialRevision=state.revision
+  local statuses={awaiting_payment=true,paid=true,processing=true,ready=true,completed=true,cancelled=true,expired=true}
+  local hasEmptyArray=false
   local count=0
   for id,record in pairs(state.orders) do
     count=count+1
     if count>RECORD_LIMIT or type(record)~='table' or type(record.order)~='table' or type(record.order.items)~='table' or type(record.order.timeline)~='table' or type(record.order.payment)~='table' or type(record.quantities)~='table' or not integer(record.sequence,state.sequence) or type(record.capabilityHash)~='string' or type(record.fingerprint)~='string' then error('Invalid order state') end
-    local statuses={awaiting_payment=true,paid=true,processing=true,ready=true,completed=true,cancelled=true,expired=true}
+    if #record.order.items==0 or #record.order.timeline==0 then hasEmptyArray=true end
     if not statuses[record.order.status] then error('Invalid order status') end
     for pid,qty in pairs(record.quantities) do if not integer(qty,99) or qty<1 or state.stock[pid]==nil then error('Invalid order quantities') end end
   end
@@ -202,6 +205,7 @@ local function run()
           local candidate=101+((start+offset)%899)
           if not usedTotals[baseTotal+candidate] then uniqueCode=candidate; break end
         end
+        if uniqueCode==0 then return fail('UNIQUE_CODE_EXHAUSTED') end
       end
       local totals={itemCount=itemCount,subtotal=subtotal,discount=discount,shippingCost=shippingCost,packaging=packaging,total=baseTotal+uniqueCode,digitalOnly=digitalOnly}
       if uniqueCode>0 then totals.uniqueCode=uniqueCode end
@@ -244,6 +248,19 @@ local function run()
       local invoice=type(input.invoice)=='string' and input.invoice or ''
       local reqId=type(input.id)=='string' and input.id or ''
       local reqAmount=tonumber(input.amount or 0) or 0
+      if reqAmount<=0 or reqAmount%1~=0 then return fail('INVALID_REQUEST',400) end
+      local settled={paid=true,processing=true,ready=true,completed=true}
+      local ref=type(input.reference)=='string' and input.reference or ''
+      if ref~='' then
+        for id,entry in pairs(state.orders) do
+          local o=entry.order
+          if o.payment and o.payment.reference==ref then
+            if o.payment.method~='qris' or o.totals.total~=reqAmount or not settled[o.status]
+              or (reqId~='' and reqId~=id) or (invoice~='' and invoice~=o.invoice) then return fail('REFERENCE_CONFLICT') end
+            return success(o)
+          end
+        end
+      end
       if reqId~='' then
         local rec=state.orders[reqId]
         if not rec then return fail('ORDER_NOT_FOUND',404) end
@@ -257,7 +274,7 @@ local function run()
         local matches={}
         for id,entry in pairs(state.orders) do
           local o=entry.order
-          if o.status=='awaiting_payment' and state.holds[id] and now<o.expiresAt and o.totals and o.totals.total==reqAmount then
+          if o.payment and o.payment.method=='qris' and o.status=='awaiting_payment' and state.holds[id] and now<o.expiresAt and o.totals and o.totals.total==reqAmount then
             table.insert(matches,id)
           end
         end
@@ -265,22 +282,18 @@ local function run()
         if #matches==1 then
           targetId=matches[1]; order=state.orders[targetId].order
         else
-          local ref=type(input.reference)=='string' and input.reference or ''
-          if ref~='' then
-            for _,entry in pairs(state.orders) do
-              local o=entry.order
-              if o.status=='paid' and o.payment and o.payment.reference==ref and o.totals and o.totals.total==reqAmount then
-                return success(o)
-              end
-            end
-          end
           return fail('ORDER_NOT_FOUND',404)
         end
       else
         return fail('INVALID_REQUEST',400)
       end
-      if reqAmount>0 and order.totals and order.totals.total~=reqAmount then return fail('AMOUNT_MISMATCH') end
-      if order.status=='paid' then return success(order) end
+      if not order.payment or order.payment.method~='qris' then return fail('PAYMENT_METHOD_MISMATCH') end
+      if invoice~='' and order.invoice~=invoice then return fail('INVOICE_MISMATCH') end
+      if not order.totals or order.totals.total~=reqAmount then return fail('AMOUNT_MISMATCH') end
+      if settled[order.status] then
+        if ref~='' and ref~=order.payment.reference then return fail('REFERENCE_CONFLICT') end
+        return success(order)
+      end
       if order.status~='awaiting_payment' or not state.holds[targetId] or now>=order.expiresAt then return fail('INVALID_TRANSITION') end
       transition(order,'paid',type(input.note)=='string' and input.note or '')
       order.payment.paidAt=now
@@ -313,9 +326,12 @@ local function run()
     return success(order)
   end
   local result=execute()
-  local encodedState=encode(state,'state')
   local encodedResult=encode(result,'response')
-  redis.call('SET',KEYS[1],encodedState)
+  if not raw or state.revision~=initialRevision then
+    -- Redis cjson encodes empty arrays as objects. Preserve the schema for legacy records.
+    local encodedState=hasEmptyArray and encode(state,'state') or cjson.encode(state)
+    redis.call('SET',KEYS[1],encodedState)
+  end
   return encodedResult
 end
 local ok,result=pcall(run)

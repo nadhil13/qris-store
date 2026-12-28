@@ -10,10 +10,15 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="preconnect" href="https://images.unsplash.com" crossorigin>
-  <link id="google-fonts-css" rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,400;0,600;0,700;1,400&family=Plus+Jakarta+Sans:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" media="print">
-  <noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,400;0,600;0,700;1,400&family=Plus+Jakarta+Sans:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap"></noscript>
-  <link rel="stylesheet" href="styles/main.min.css?v=20261116-v32">
-  <link rel="modulepreload" href="scripts/app.min.js?v=20261116-v32">
+  <link id="google-fonts-css" rel="stylesheet"
+    href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,400;0,600;0,700;1,400&family=Plus+Jakarta+Sans:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap"
+    media="print">
+  <noscript>
+    <link rel="stylesheet"
+      href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,400;0,600;0,700;1,400&family=Plus+Jakarta+Sans:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap">
+  </noscript>
+  <link rel="stylesheet" href="styles/main.min.css?v=20261228-v34">
+  <link rel="modulepreload" href="scripts/app.min.js?v=20261228-v34">
   <link rel="modulepreload" href="scripts/core/store.js">
   <link rel="modulepreload" href="scripts/core/inventory.js">
   <link rel="modulepreload" href="scripts/core/catalog.js">
@@ -21,7 +26,8 @@
   <link rel="modulepreload" href="scripts/core/orders.js">
   <link rel="modulepreload" href="scripts/core/format.js">
   <link rel="modulepreload" href="scripts/qris.js">
-  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%232e4532' stroke-width='2'><path d='M12 21V5M12 13C4 13 3 7 3 3c6 0 9 3 9 10Zm0 4c8 0 9-6 9-10-6 0-9 3-9 10Z'/></svg>">
+  <link rel="icon"
+    href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%232e4532' stroke-width='2'><path d='M12 21V5M12 13C4 13 3 7 3 3c6 0 9 3 9 10Zm0 4c8 0 9-6 9-10-6 0-9 3-9 10Z'/></svg>">
   <link rel="manifest" href="manifest.json">
   <meta name="theme-color" content="#2E4532">
   <meta name="mobile-web-app-capable" content="yes">
@@ -39,7 +45,7 @@
     "currenciesAccepted": "IDR"
   }
   </script>
-  <script defer src="scripts/bootstrap.min.js?v=20261116-v32"></script>
+  <script defer src="scripts/bootstrap.min.js?v=20261228-v34"></script>
 </head>
 
 <body>
@@ -75,14 +81,16 @@
 
         <button type="button" class="audio-toggle" id="audio-toggle-btn" aria-label="Aktifkan atau matikan suara efek"
           title="Pengaturan Audio Haptic">
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+            aria-hidden="true">
             <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" />
             <path d="M19.07 4.93a10 10 0 0 1 0 14.14M15.54 8.46a5 5 0 0 1 0 7.07" />
           </svg>
         </button>
 
         <button type="button" class="cart-button" id="header-cart-btn" data-action="openCartDrawer">
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+            aria-hidden="true">
             <path d="M6 2L3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4z" />
             <line x1="3" y1="6" x2="21" y2="6" />
             <path d="M16 10a4 4 0 0 1-8 0" />
@@ -103,18 +111,21 @@
             Makanan, kopi, dan barang kriya <em>dalam satu keranjang.</em>
           </h1>
           <p class="hero-description reveal-up">
-            Pilih menu dan barang, lihat sisa stok sebelum checkout, lalu bayar dengan QRIS yang nominalnya sudah terisi. Stok Anda ditahan 10 menit selama menunggu pembayaran.
+            Pilih menu dan barang, lihat sisa stok sebelum checkout, lalu bayar dengan QRIS yang nominalnya sudah
+            terisi. Stok Anda ditahan 10 menit selama menunggu pembayaran.
           </p>
 
           <div class="hero-actions reveal-up">
             <a href="#katalog" class="btn-primary">
               <span>Lihat Katalog</span>
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"
+                aria-hidden="true">
                 <line x1="5" y1="12" x2="19" y2="12" />
                 <polyline points="12 5 19 12 12 19" />
               </svg>
             </a>
-            <button type="button" class="btn-secondary" id="hero-showcase-quick-btn" data-action="add-to-cart" data-product-id="prod-01">
+            <button type="button" class="btn-secondary" id="hero-showcase-quick-btn" data-action="add-to-cart"
+              data-product-id="prod-01">
               <span>+ Pesan Wagyu Se’i</span>
             </button>
           </div>
@@ -128,8 +139,8 @@
               <img id="hero-showcase-img"
                 src="https://images.unsplash.com/photo-1544025162-d76694265947?auto=format&fit=crop&w=640&q=75"
                 srcset="https://images.unsplash.com/photo-1544025162-d76694265947?auto=format&fit=crop&w=420&q=75 420w, https://images.unsplash.com/photo-1544025162-d76694265947?auto=format&fit=crop&w=680&q=75 680w, https://images.unsplash.com/photo-1544025162-d76694265947?auto=format&fit=crop&w=960&q=75 960w"
-                sizes="(max-width: 768px) calc(100vw - 56px), 440px"
-                alt="Wagyu Se’i Sapi Asap Atelier Nusantara" width="800" height="600" fetchpriority="high" decoding="async"
+                sizes="(max-width: 768px) calc(100vw - 56px), 440px" alt="Wagyu Se’i Sapi Asap Atelier Nusantara"
+                width="800" height="600" fetchpriority="high" decoding="async"
                 style="aspect-ratio: 4/3; object-fit: cover;" />
             </div>
             <div class="showcase-body">
@@ -137,9 +148,12 @@
                 <h2 class="showcase-title" id="hero-showcase-title">Wagyu Se’i Sapi Asap</h2>
                 <span class="showcase-price" id="hero-showcase-price">Rp 78.000</span>
               </div>
-              <p class="showcase-desc" id="hero-showcase-desc">Daging sapi asap kayu kosambi dengan sambal lu’at kecombrang dan nasi putih.</p>
-              <button type="button" class="showcase-btn" id="hero-showcase-btn" data-action="add-to-cart" data-product-id="prod-01">
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true">
+              <p class="showcase-desc" id="hero-showcase-desc">Daging sapi asap kayu kosambi dengan sambal lu’at
+                kecombrang dan nasi putih.</p>
+              <button type="button" class="showcase-btn" id="hero-showcase-btn" data-action="add-to-cart"
+                data-product-id="prod-01">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"
+                  aria-hidden="true">
                   <path d="M12 5v14M5 12h14" />
                 </svg>
                 <span>Tambah ke Pesanan</span>
@@ -195,9 +209,10 @@
                   <circle cx="11" cy="11" r="8" />
                   <line x1="21" y1="21" x2="16.65" y2="16.65" />
                 </svg>
-                <input type="text" id="search-input" class="search-input" placeholder="Cari menu, kopi, bahan..."
+                <input type="text" id="search-input" class="search-input" placeholder="Cari produk"
                   aria-label="Cari produk" autocomplete="off" />
-                <button type="button" class="search-clear" id="search-clear" aria-label="Hapus pencarian" title="Hapus pencarian">&times;</button>
+                <button type="button" class="search-clear" id="search-clear" aria-label="Hapus pencarian"
+                  title="Hapus pencarian">&times;</button>
               </div>
 
               <select id="sort-select" class="sort-select" aria-label="Urutkan menu">
@@ -217,7 +232,8 @@
           <span class="catalog-results-count" id="results-count">Menampilkan 18 menu & barang pilihan</span>
         </div>
         <p class="demo-notice" data-demo-notice>
-          Katalog contoh. Deskripsi, asal bahan, dan foto dipakai untuk mencoba alur belanja dan belum diverifikasi oleh penjual.
+          Katalog contoh. Deskripsi, asal bahan, dan foto dipakai untuk mencoba alur belanja dan belum diverifikasi oleh
+          penjual.
         </p>
 
         <!-- Dynamic Product Grid -->
@@ -230,120 +246,134 @@
     <section class="luxury-story reveal-section" id="filosofi">
       <div class="story-stage-pin">
         <div class="container story-grid">
-        <div class="story-copy">
-          <h2>Pilih varian, kunci stok, lalu pindai QRIS.</h2>
-          <p>
-            Isi nama dan nomor WhatsApp, pilih pengiriman, lalu bayar dengan QRIS atau lanjutkan pesanan lewat WhatsApp. Harga, varian, dan sisa stok di pratinjau ini langsung mengikuti data katalog toko yang aktif.
-          </p>
-          <div class="story-metrics">
-            <div>
-              <strong><span class="metric-num" data-count-to="6">6</span> kategori</strong>
-              <span class="metric-caption">makanan, minuman, kriya, fashion, meja kerja, digital</span>
-            </div>
-            <div>
-              <strong><span class="metric-num">QRIS</span> dinamis</strong>
-              <span class="metric-caption">nominal tagihan terisi otomatis saat checkout</span>
-            </div>
-            <div>
-              <strong><span class="metric-num" data-count-to="10">10</span> menit</strong>
-              <span class="metric-caption">stok ditahan selama Anda menyelesaikan pembayaran</span>
-            </div>
-          </div>
-
-          <div class="story-timeline-rail" role="group" aria-label="Linimasa alur belanja">
-            <div class="story-rail-track" aria-hidden="true">
-              <div class="story-rail-fill" id="story-rail-fill"></div>
-            </div>
-            <div class="story-rail-items">
-              <button type="button" class="story-rail-item is-active" data-story-step="1" aria-current="step">
-                <span class="story-rail-index">01</span>
-                <span class="story-rail-text">
-                  <strong>Pilih Menu &amp; Varian</strong>
-                  <small>Cek level rasa dan stok live</small>
-                </span>
-              </button>
-              <button type="button" class="story-rail-item" data-story-step="2">
-                <span class="story-rail-index">02</span>
-                <span class="story-rail-text">
-                  <strong>Tahan Stok 10 Menit</strong>
-                  <small>Isi kontak WA dan opsi kirim</small>
-                </span>
-              </button>
-              <button type="button" class="story-rail-item" data-story-step="3">
-                <span class="story-rail-index">03</span>
-                <span class="story-rail-text">
-                  <strong>QRIS Nominal Otomatis</strong>
-                  <small>Pindai kode dan simpan struk</small>
-                </span>
-              </button>
-            </div>
-          </div>
-        </div>
-
-        <div class="story-visual">
-          <div class="story-dossier">
-            <div class="story-step-tabs" role="tablist" aria-label="Tahapan pemesanan">
-              <button type="button" class="story-step-tab active" role="tab" id="story-tab-1" aria-selected="true" aria-controls="story-panel-1" data-story-step="1">1. Pilih Menu</button>
-              <button type="button" class="story-step-tab" role="tab" id="story-tab-2" aria-selected="false" aria-controls="story-panel-2" data-story-step="2">2. Tahan Stok</button>
-              <button type="button" class="story-step-tab" role="tab" id="story-tab-3" aria-selected="false" aria-controls="story-panel-3" data-story-step="3">3. QRIS &amp; Struk</button>
-            </div>
-
-            <div class="story-photo-wrap">
-              <span class="story-photo-tag" id="story-preview-tag">Produk unggulan</span>
-              <img id="story-preview-img"
-                src="https://images.unsplash.com/photo-1544025162-d76694265947?auto=format&fit=crop&w=640&q=75"
-                srcset="https://images.unsplash.com/photo-1544025162-d76694265947?auto=format&fit=crop&w=420&q=75 420w, https://images.unsplash.com/photo-1544025162-d76694265947?auto=format&fit=crop&w=720&q=75 720w"
-                sizes="(max-width: 768px) calc(100vw - 48px), 520px"
-                alt="Wagyu Se’i Sapi Asap Atelier Nusantara" width="800" height="450" loading="lazy" decoding="async"
-                style="aspect-ratio: 16/9; object-fit: cover;" />
-            </div>
-
-            <div class="story-panels-wrap">
-              <div class="story-panel active" id="story-panel-1" role="tabpanel" aria-labelledby="story-tab-1">
-                <h3 id="story-panel-1-title">Wagyu Se’i Sapi Asap</h3>
-                <p id="story-panel-1-desc">Buka detail untuk melihat varian, sisa stok, dan harga terkini sebelum menambahkannya ke keranjang.</p>
-                <div class="story-variant-chips" id="story-panel-1-chips" role="group" aria-label="Pilih pratinjau varian produk">
-                  <button type="button" class="story-variant-chip is-active" data-story-variant="Level 0: Ramah Anak" aria-pressed="true">Level 0 · Ramah Anak</button>
-                  <button type="button" class="story-variant-chip" data-story-variant="Level 1: Sedang Nikmat" aria-pressed="false">Level 1 · Sedang Nikmat</button>
-                  <button type="button" class="story-variant-chip" data-story-variant="Level 2: Pedas Nampol" aria-pressed="false">Level 2 · Pedas Nampol</button>
-                  <button type="button" class="story-variant-chip" data-story-variant="Level 3: Ekstra Kecombrang" aria-pressed="false">Level 3 · Ekstra Kecombrang</button>
-                </div>
-                <p class="story-variant-note" id="story-variant-note">Varian dipilih: Level 0: Ramah Anak (Rp 78.000).</p>
-                <div class="price-row">
-                  <span>Harga</span>
-                  <strong id="story-panel-1-price">Rp 78.000</strong>
-                </div>
-                <button type="button" class="btn-primary story-dossier-btn" id="story-panel-1-btn" data-action="quick-view" data-product-id="prod-01">
-                  <span>Lihat Detail Produk</span>
-                </button>
+          <div class="story-copy">
+            <h2>Pilih varian, kunci stok, lalu pindai QRIS.</h2>
+            <p>
+              Isi nama dan nomor WhatsApp, pilih pengiriman, lalu bayar dengan QRIS atau lanjutkan pesanan lewat
+              WhatsApp. Harga, varian, dan sisa stok di pratinjau ini langsung mengikuti data katalog toko yang aktif.
+            </p>
+            <div class="story-metrics">
+              <div>
+                <strong><span class="metric-num" data-count-to="6">6</span> kategori</strong>
+                <span class="metric-caption">makanan, minuman, kriya, fashion, meja kerja, digital</span>
               </div>
-
-              <div class="story-panel" id="story-panel-2" role="tabpanel" aria-labelledby="story-tab-2" hidden>
-                <h3>Data Checkout &amp; Kunci Stok</h3>
-                <p>Isi nama serta nomor WhatsApp dan pilih opsi kirim atau ambil sendiri. Stok langsung dikunci 10 menit.</p>
-                <div class="price-row">
-                  <span>Batas tahan stok</span>
-                  <strong>10 Menit</strong>
-                </div>
-                <button type="button" class="btn-primary story-dossier-btn" data-action="openCartDrawer">
-                  <span>Buka Keranjang Belanja</span>
-                </button>
+              <div>
+                <strong><span class="metric-num">QRIS</span> dinamis</strong>
+                <span class="metric-caption">nominal tagihan terisi otomatis saat checkout</span>
               </div>
+              <div>
+                <strong><span class="metric-num" data-count-to="10">10</span> menit</strong>
+                <span class="metric-caption">stok ditahan selama Anda menyelesaikan pembayaran</span>
+              </div>
+            </div>
 
-              <div class="story-panel" id="story-panel-3" role="tabpanel" aria-labelledby="story-tab-3" hidden>
-                <h3>QRIS Dinamis &amp; Struk Digital</h3>
-                <p>Kode QRIS otomatis terisi nominal tagihan. Nomor invoice dan struk digital tersimpan lokal di browser Anda.</p>
-                <div class="price-row">
-                  <span>Pelacakan mandiri</span>
-                  <strong>Invoice &amp; Struk</strong>
-                </div>
-                <button type="button" class="btn-primary story-dossier-btn" data-action="openOrderTrackerModal">
-                  <span>Lacak Pesanan</span>
+            <div class="story-timeline-rail" role="group" aria-label="Linimasa alur belanja">
+              <div class="story-rail-track" aria-hidden="true">
+                <div class="story-rail-fill" id="story-rail-fill"></div>
+              </div>
+              <div class="story-rail-items">
+                <button type="button" class="story-rail-item is-active" data-story-step="1" aria-current="step">
+                  <span class="story-rail-index">01</span>
+                  <span class="story-rail-text">
+                    <strong>Pilih Menu &amp; Varian</strong>
+                    <small>Cek level rasa dan stok live</small>
+                  </span>
+                </button>
+                <button type="button" class="story-rail-item" data-story-step="2">
+                  <span class="story-rail-index">02</span>
+                  <span class="story-rail-text">
+                    <strong>Tahan Stok 10 Menit</strong>
+                    <small>Isi kontak WA dan opsi kirim</small>
+                  </span>
+                </button>
+                <button type="button" class="story-rail-item" data-story-step="3">
+                  <span class="story-rail-index">03</span>
+                  <span class="story-rail-text">
+                    <strong>QRIS Nominal Otomatis</strong>
+                    <small>Pindai kode dan simpan struk</small>
+                  </span>
                 </button>
               </div>
             </div>
           </div>
-        </div>
+
+          <div class="story-visual">
+            <div class="story-dossier">
+              <div class="story-step-tabs" role="tablist" aria-label="Tahapan pemesanan">
+                <button type="button" class="story-step-tab active" role="tab" id="story-tab-1" aria-selected="true"
+                  aria-controls="story-panel-1" data-story-step="1">1. Pilih Menu</button>
+                <button type="button" class="story-step-tab" role="tab" id="story-tab-2" aria-selected="false"
+                  aria-controls="story-panel-2" data-story-step="2">2. Tahan Stok</button>
+                <button type="button" class="story-step-tab" role="tab" id="story-tab-3" aria-selected="false"
+                  aria-controls="story-panel-3" data-story-step="3">3. QRIS &amp; Struk</button>
+              </div>
+
+              <div class="story-photo-wrap">
+                <span class="story-photo-tag" id="story-preview-tag">Produk unggulan</span>
+                <img id="story-preview-img"
+                  src="https://images.unsplash.com/photo-1544025162-d76694265947?auto=format&fit=crop&w=640&q=75"
+                  srcset="https://images.unsplash.com/photo-1544025162-d76694265947?auto=format&fit=crop&w=420&q=75 420w, https://images.unsplash.com/photo-1544025162-d76694265947?auto=format&fit=crop&w=720&q=75 720w"
+                  sizes="(max-width: 768px) calc(100vw - 48px), 520px" alt="Wagyu Se’i Sapi Asap Atelier Nusantara"
+                  width="800" height="450" loading="lazy" decoding="async"
+                  style="aspect-ratio: 16/9; object-fit: cover;" />
+              </div>
+
+              <div class="story-panels-wrap">
+                <div class="story-panel active" id="story-panel-1" role="tabpanel" aria-labelledby="story-tab-1">
+                  <h3 id="story-panel-1-title">Wagyu Se’i Sapi Asap</h3>
+                  <p id="story-panel-1-desc">Buka detail untuk melihat varian, sisa stok, dan harga terkini sebelum
+                    menambahkannya ke keranjang.</p>
+                  <div class="story-variant-chips" id="story-panel-1-chips" role="group"
+                    aria-label="Pilih pratinjau varian produk">
+                    <button type="button" class="story-variant-chip is-active" data-story-variant="Level 0: Ramah Anak"
+                      aria-pressed="true">Level 0 · Ramah Anak</button>
+                    <button type="button" class="story-variant-chip" data-story-variant="Level 1: Sedang Nikmat"
+                      aria-pressed="false">Level 1 · Sedang Nikmat</button>
+                    <button type="button" class="story-variant-chip" data-story-variant="Level 2: Pedas Nampol"
+                      aria-pressed="false">Level 2 · Pedas Nampol</button>
+                    <button type="button" class="story-variant-chip" data-story-variant="Level 3: Ekstra Kecombrang"
+                      aria-pressed="false">Level 3 · Ekstra Kecombrang</button>
+                  </div>
+                  <p class="story-variant-note" id="story-variant-note">Varian dipilih: Level 0: Ramah Anak (Rp 78.000).
+                  </p>
+                  <div class="price-row">
+                    <span>Harga</span>
+                    <strong id="story-panel-1-price">Rp 78.000</strong>
+                  </div>
+                  <button type="button" class="btn-primary story-dossier-btn" id="story-panel-1-btn"
+                    data-action="quick-view" data-product-id="prod-01">
+                    <span>Lihat Detail Produk</span>
+                  </button>
+                </div>
+
+                <div class="story-panel" id="story-panel-2" role="tabpanel" aria-labelledby="story-tab-2" hidden>
+                  <h3>Data Checkout &amp; Kunci Stok</h3>
+                  <p>Isi nama serta nomor WhatsApp dan pilih opsi kirim atau ambil sendiri. Stok langsung dikunci 10
+                    menit.</p>
+                  <div class="price-row">
+                    <span>Batas tahan stok</span>
+                    <strong>10 Menit</strong>
+                  </div>
+                  <button type="button" class="btn-primary story-dossier-btn" data-action="openCartDrawer">
+                    <span>Buka Keranjang Belanja</span>
+                  </button>
+                </div>
+
+                <div class="story-panel" id="story-panel-3" role="tabpanel" aria-labelledby="story-tab-3" hidden>
+                  <h3>QRIS Dinamis &amp; Struk Digital</h3>
+                  <p>Kode QRIS otomatis terisi nominal tagihan. Nomor invoice dan struk digital tersimpan lokal di
+                    browser Anda.</p>
+                  <div class="price-row">
+                    <span>Pelacakan mandiri</span>
+                    <strong>Invoice &amp; Struk</strong>
+                  </div>
+                  <button type="button" class="btn-primary story-dossier-btn" data-action="openOrderTrackerModal">
+                    <span>Lacak Pesanan</span>
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
         </div>
       </div>
     </section>
@@ -354,7 +384,9 @@
         <div class="ritual-copy">
           <h2>QRIS dinamis langsung dengan nominal pesanan Anda.</h2>
           <p>
-            Setelah checkout, kode QRIS otomatis memuat total tagihan secara akurat. Anda cukup memindai kode menggunakan GoPay, BCA mobile, Livin' Mandiri, DANA, ShopeePay, OVO, atau mobile banking apa pun tanpa perlu mengetik nominal pembayaran secara manual.
+            Setelah checkout, kode QRIS otomatis memuat total tagihan secara akurat. Anda cukup memindai kode
+            menggunakan GoPay, BCA mobile, Livin' Mandiri, DANA, ShopeePay, OVO, atau mobile banking apa pun tanpa perlu
+            mengetik nominal pembayaran secara manual.
           </p>
           <ul class="ritual-points">
             <li>Total tagihan masuk ke string QRIS secara otomatis</li>
@@ -365,15 +397,19 @@
           <div class="ritual-faq" aria-label="Pertanyaan singkat pembayaran">
             <details class="ritual-faq-item">
               <summary>Aplikasi apa saja yang bisa memindai kode QRIS?</summary>
-              <p>Semua dompet digital dan mobile banking berlogo QRIS nasional, termasuk GoPay, OVO, DANA, ShopeePay, BCA mobile, Livin' Mandiri, dan BRImo.</p>
+              <p>Semua dompet digital dan mobile banking berlogo QRIS nasional, termasuk GoPay, OVO, DANA, ShopeePay,
+                BCA mobile, Livin' Mandiri, dan BRImo.</p>
             </details>
             <details class="ritual-faq-item">
               <summary>Berapa lama stok barang ditahan setelah checkout?</summary>
-              <p>Stok dikunci selama 10 menit sejak kode QRIS diterbitkan supaya barang Anda tidak terambil pembeli lain selama proses transfer.</p>
+              <p>Stok dikunci selama 10 menit sejak kode QRIS diterbitkan supaya barang Anda tidak terambil pembeli lain
+                selama proses transfer.</p>
             </details>
             <details class="ritual-faq-item">
               <summary>Di mana nomor invoice dan struk dapat dilihat ulang?</summary>
-              <p>Nomor invoice dan struk digital tersimpan di browser Anda dan dapat dibuka kembali lewat tombol Lacak Pesanan yang muncul di sudut kanan bawah saat ada pesanan aktif, atau lewat tautan Lacak Pesanan di footer.</p>
+              <p>Nomor invoice dan struk digital tersimpan di browser Anda dan dapat dibuka kembali lewat tombol Lacak
+                Pesanan yang muncul di sudut kanan bawah saat ada pesanan aktif, atau lewat tautan Lacak Pesanan di
+                footer.</p>
             </details>
           </div>
         </div>
@@ -393,7 +429,8 @@
                   <rect x="44" y="12" width="8" height="8" fill="currentColor" stroke="none" />
                   <rect x="6" y="38" width="20" height="20" rx="2" />
                   <rect x="12" y="44" width="8" height="8" fill="currentColor" stroke="none" />
-                  <path d="M36 36h8v8h-8zM50 36h8v10h-8zM38 50h10v8H38zM52 52h6v6h-6z" fill="currentColor" stroke="none" />
+                  <path d="M36 36h8v8h-8zM50 36h8v10h-8zM38 50h10v8H38zM52 52h6v6h-6z" fill="currentColor"
+                    stroke="none" />
                 </svg>
                 <span class="ritual-qr-scanline"></span>
               </div>
@@ -401,11 +438,15 @@
                 <span class="ritual-ticket-label" id="ritual-ticket-label">Contoh nominal produk</span>
                 <strong class="ritual-ticket-amount" id="ritual-ticket-amount">Rp 78.000</strong>
                 <div class="ritual-preset-row" role="group" aria-label="Simulasi nominal QRIS">
-                  <button type="button" class="ritual-preset-btn is-active" data-ritual-preset="78000" aria-pressed="true">1x Menu · Rp 78rb</button>
-                  <button type="button" class="ritual-preset-btn" data-ritual-preset="156000" aria-pressed="false">2 Porsi · Rp 156rb</button>
-                  <button type="button" class="ritual-preset-btn" data-ritual-preset="cart" aria-pressed="false">Keranjang Aktif</button>
+                  <button type="button" class="ritual-preset-btn is-active" data-ritual-preset="78000"
+                    aria-pressed="true">1x Menu · Rp 78rb</button>
+                  <button type="button" class="ritual-preset-btn" data-ritual-preset="156000" aria-pressed="false">2
+                    Porsi · Rp 156rb</button>
+                  <button type="button" class="ritual-preset-btn" data-ritual-preset="cart"
+                    aria-pressed="false">Keranjang Aktif</button>
                 </div>
-                <p class="ritual-ticket-note" id="ritual-channel-note">Satu kode standar nasional terbaca langsung dengan nominal tepat.</p>
+                <p class="ritual-ticket-note" id="ritual-channel-note">Satu kode standar nasional terbaca langsung
+                  dengan nominal tepat.</p>
               </div>
             </div>
           </div>
@@ -434,13 +475,15 @@
         <div class="cta-copy">
           <h2>Makan siang, kopi, dan perlengkapan meja kerja dalam satu pesanan.</h2>
           <p>
-            Setiap pesanan mendapat nomor invoice dan struk digital. Status pesanan tersimpan di browser Anda, jadi Anda bisa membukanya lagi setelah halaman dimuat ulang.
+            Setiap pesanan mendapat nomor invoice dan struk digital. Status pesanan tersimpan di browser Anda, jadi Anda
+            bisa membukanya lagi setelah halaman dimuat ulang.
           </p>
         </div>
         <div class="cta-actions">
           <a href="#katalog" class="btn-primary">
             <span>Pilih Produk</span>
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"
+              aria-hidden="true">
               <line x1="5" y1="12" x2="19" y2="12" />
               <polyline points="12 5 19 12 12 19" />
             </svg>
@@ -454,14 +497,16 @@
   </main>
 
   <!-- Slide-over cart drawer -->
-  <button type="button" class="drawer-backdrop" id="drawer-backdrop" data-action="closeCartDrawer" tabindex="-1" aria-label="Tutup keranjang"></button>
+  <button type="button" class="drawer-backdrop" id="drawer-backdrop" data-action="closeCartDrawer" tabindex="-1"
+    aria-label="Tutup keranjang"></button>
   <aside class="cart-drawer" id="cart-drawer" role="dialog" aria-modal="true" aria-label="Keranjang Belanja" inert>
     <div class="drawer-header">
       <div class="drawer-title-wrap">
         <h2 class="drawer-title">Pesanan Anda</h2>
         <span class="drawer-count" id="drawer-count">(0 pesanan)</span>
       </div>
-      <button type="button" class="drawer-close" data-action="closeCartDrawer" aria-label="Tutup keranjang">&times;</button>
+      <button type="button" class="drawer-close" data-action="closeCartDrawer"
+        aria-label="Tutup keranjang">&times;</button>
     </div>
 
     <!-- Items List Container -->
@@ -473,7 +518,8 @@
       <!-- Customer Information & Shipping Selector -->
       <div class="cart-customer-section">
         <div class="cart-section-title">
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"
+            aria-hidden="true">
             <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2" />
             <circle cx="12" cy="7" r="4" />
           </svg>
@@ -482,27 +528,32 @@
         <div class="customer-fields-grid">
           <label for="customer-name" class="customer-field-label">Nama pemesan</label>
           <input type="text" class="customer-input-field" id="customer-name" placeholder="Nama lengkap"
-            autocomplete="name" aria-describedby="error-customer-name checkout-privacy-note" data-input="updateCustomerInfo" />
+            autocomplete="name" aria-describedby="error-customer-name checkout-privacy-note"
+            data-input="updateCustomerInfo" />
           <p class="customer-field-error" id="error-customer-name" role="alert" hidden></p>
           <label for="customer-phone" class="customer-field-label">Nomor WhatsApp</label>
-          <input type="tel" class="customer-input-field" id="customer-phone" placeholder="08..."
-            autocomplete="tel" inputmode="tel" aria-describedby="error-customer-phone checkout-privacy-note" data-input="updateCustomerInfo" />
+          <input type="tel" class="customer-input-field" id="customer-phone" placeholder="08..." autocomplete="tel"
+            inputmode="tel" aria-describedby="error-customer-phone checkout-privacy-note"
+            data-input="updateCustomerInfo" />
           <p class="customer-field-error" id="error-customer-phone" role="alert" hidden></p>
           <div id="customer-address-group" class="customer-address-group">
             <label for="customer-address" class="customer-field-label">Alamat atau catatan lokasi</label>
             <input type="text" class="customer-input-field" id="customer-address"
-              placeholder="Kosongkan jika ambil di toko" autocomplete="street-address" aria-describedby="error-customer-address checkout-privacy-note" data-input="updateCustomerInfo" />
+              placeholder="Kosongkan jika ambil di toko" autocomplete="street-address"
+              aria-describedby="error-customer-address checkout-privacy-note" data-input="updateCustomerInfo" />
             <p class="customer-field-error" id="error-customer-address" role="alert" hidden></p>
           </div>
         </div>
         <p class="checkout-privacy-note" id="checkout-privacy-note">
-          Nama dan nomor WhatsApp (serta alamat bila menggunakan kurir) dipakai untuk memproses pesanan dan menghubungi Anda.
+          Nama dan nomor WhatsApp (serta alamat bila menggunakan kurir) dipakai untuk memproses pesanan dan menghubungi
+          Anda.
           <a href="#privasi" data-action="open-privacy-from-cart">Baca informasi privasi</a>
         </p>
 
         <div style="margin-top: 10px;">
           <div class="cart-section-title" style="margin-bottom: 4px;">
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"
+              aria-hidden="true">
               <rect x="1" y="3" width="15" height="13" />
               <polygon points="16 8 20 8 23 11 23 16 16 16 16 8" />
               <circle cx="5.5" cy="18.5" r="2.5" />
@@ -522,7 +573,8 @@
       <!-- Voucher Promo -->
       <div class="voucher-row">
         <label for="voucher-input" class="sr-only">Kode voucher</label>
-        <input type="text" class="voucher-input" id="voucher-input" placeholder="Kode voucher (RASAHEMAT)" autocomplete="off" />
+        <input type="text" class="voucher-input" id="voucher-input" placeholder="Kode voucher"
+          autocomplete="off" />
         <button type="button" class="voucher-btn" data-action="applyVoucher">Pasang</button>
       </div>
 
@@ -552,19 +604,22 @@
 
       <button type="button" class="btn-checkout" id="btn-checkout" data-action="openCheckoutModal">
         <span>Lanjut ke Pembayaran QRIS</span>
-        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"
+          aria-hidden="true">
           <polyline points="9 18 15 12 9 6" />
         </svg>
       </button>
 
       <button type="button" class="btn-whatsapp-order" id="btn-checkout-whatsapp" data-action="checkoutViaWhatsApp">
-        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"
+          aria-hidden="true">
           <path
             d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z" />
         </svg>
         <span>Pesan Langsung via WhatsApp</span>
       </button>
-      <a id="checkout-whatsapp-link" href="https://wa.me/" target="_blank" rel="noopener noreferrer" hidden>Buka WhatsApp untuk reservasi ini (pesan belum dikirim)</a>
+      <a id="checkout-whatsapp-link" href="https://wa.me/" target="_blank" rel="noopener noreferrer" hidden>Buka
+        WhatsApp untuk reservasi ini (pesan belum dikirim)</a>
     </div>
   </aside>
 
@@ -584,8 +639,10 @@
 
       <!-- Tab Switcher -->
       <div class="payment-tabs" role="tablist">
-        <button type="button" class="pay-tab active" data-target="view-qris" role="tab" aria-selected="true">QRIS (semua bank &amp; e-wallet)</button>
-        <button type="button" class="pay-tab" data-target="view-va" role="tab" aria-selected="false" tabindex="-1">Virtual Account</button>
+        <button type="button" class="pay-tab active" data-target="view-qris" role="tab" aria-selected="true">QRIS (semua
+          bank &amp; e-wallet)</button>
+        <button type="button" class="pay-tab" data-target="view-va" role="tab" aria-selected="false"
+          tabindex="-1">Virtual Account</button>
       </div>
 
       <div class="payment-content">
@@ -604,8 +661,12 @@
 
             <!-- Dynamic QR Code SVG Injection -->
             <div class="qris-qr-box" id="qris-svg-container">
-              <div style="font-size: 0.8rem; color: var(--ink-secondary); text-align: center; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px;">
-                <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true" style="animation: spin 1s linear infinite;"><circle cx="12" cy="12" r="10" stroke-dasharray="32" stroke-dashoffset="12"/></svg>
+              <div
+                style="font-size: 0.8rem; color: var(--ink-secondary); text-align: center; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px;">
+                <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                  aria-hidden="true" style="animation: spin 1s linear 3;">
+                  <circle cx="12" cy="12" r="10" stroke-dasharray="32" stroke-dashoffset="12" />
+                </svg>
                 <span>Menyiapkan QRIS Dinamis...</span>
               </div>
             </div>
@@ -617,53 +678,51 @@
             </div>
 
             <div class="countdown-box">
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+                aria-hidden="true">
                 <circle cx="12" cy="12" r="10" />
                 <polyline points="12 6 12 12 16 14" />
               </svg>
               <span>Batas Waktu Bayar: <strong id="payment-countdown-clock">10:00</strong></span>
             </div>
 
-            <div id="payment-expired-banner" style="display:none; background:#FEE2E2; color:#991B1B; padding:12px; border-radius:8px; margin:12px 0; text-align:center;">
+            <div id="payment-expired-banner"
+              style="display:none; background:#FEE2E2; color:#991B1B; padding:12px; border-radius:8px; margin:12px 0; text-align:center;">
               <strong>Waktu Pembayaran 10 Menit Habis · Pesanan Dibatalkan Otomatis</strong>
-              <p style="font-size:0.8rem; margin:4px 0 8px;">Batas waktu pembayaran telah berakhir sehingga pesanan ini dibatalkan otomatis. Silakan buat pesanan ulang.</p>
-              <button type="button" class="btn-primary" data-action="restartExpiredOrder" style="background:#B91C1C; padding:10px 16px; min-height:44px; font-size:0.85rem; margin:0 auto;">Buat Pesanan Ulang</button>
+              <p style="font-size:0.8rem; margin:4px 0 8px;">Batas waktu pembayaran telah berakhir sehingga pesanan ini
+                dibatalkan otomatis. Silakan buat pesanan ulang.</p>
+              <button type="button" class="btn-primary" data-action="restartExpiredOrder"
+                style="background:#B91C1C; padding:10px 16px; min-height:44px; font-size:0.85rem; margin:0 auto;">Buat
+                Pesanan Ulang</button>
             </div>
 
-            <div class="polling-indicator">
-              <span class="radar-spinner"></span>
-              <span id="qris-polling-label">Menunggu pembayaran QRIS · cek status otomatis tiap 2 detik...</span>
+            <div class="polling-indicator" role="status">
+              <span class="radar-spinner" aria-hidden="true"></span>
+              <span id="qris-polling-label">Menunggu konfirmasi pembayaran. Status diperbarui otomatis.</span>
             </div>
 
             <!-- Mobile buyer QRIS gallery helper -->
             <div class="qris-phone-helper-card">
               <div class="phone-helper-title">
-                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"
+                  aria-hidden="true">
                   <rect x="5" y="2" width="14" height="20" rx="2" ry="2" />
                   <line x1="12" y1="18" x2="12.01" y2="18" />
                 </svg>
-                <span>Buka Web dari HP Sendiri?</span>
+                <span>Bayar dari HP ini</span>
               </div>
               <p style="font-size: 0.78rem; color: var(--ink-secondary); margin-bottom: 8px; line-height: 1.4;">
-                Simpan gambar QRIS ber-NMID resmi ke galeri foto HP Anda, lalu upload di menu <em>Scan dari Galeri</em>
-                pada aplikasi m-Banking atau E-Wallet:
+                Simpan gambar QRIS. Buka aplikasi bank atau dompet digital, lalu pilih gambar dari galeri dan periksa nama toko serta nominalnya.
               </p>
-              <button type="button" class="btn-download-qris" id="btn-download-qris"
-                data-action="downloadQRISImage">
-                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true">
+              <button type="button" class="btn-download-qris" id="btn-download-qris" data-action="downloadQRISImage">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"
+                  aria-hidden="true">
                   <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
                   <polyline points="7 10 12 15 17 10" />
                   <line x1="12" y1="15" x2="12" y2="3" />
                 </svg>
-                <span>Simpan Gambar QRIS ke Galeri HP</span>
+                <span>Simpan gambar QRIS</span>
               </button>
-              <div class="phone-steps-list">
-                <span>1. Simpan Gambar</span>
-                <span>›</span>
-                <span>2. Buka E-Wallet</span>
-                <span>›</span>
-                <span>3. Scan dari Galeri</span>
-              </div>
             </div>
 
             <div class="simulator-actions">
@@ -679,35 +738,41 @@
         <!-- Virtual account view -->
         <div class="payment-view" id="view-va" style="display: none;">
           <div class="va-box">
-            <span style="font-size: 0.8rem; color: var(--ink-secondary); font-weight: 700;">Virtual Account Belum Terhubung</span>
-            <p id="va-code-number" style="font-size: 0.85rem; color: var(--ink-primary); font-weight: 600; margin: 10px 0 6px;">
+            <span style="font-size: 0.8rem; color: var(--ink-secondary); font-weight: 700;">Virtual Account Belum
+              Terhubung</span>
+            <p id="va-code-number"
+              style="font-size: 0.85rem; color: var(--ink-primary); font-weight: 600; margin: 10px 0 6px;">
               Toko ini belum mengaktifkan integrasi penyedia Virtual Account perbankan.
             </p>
             <p style="font-size: 0.82rem; color: var(--ink-secondary); line-height: 1.5; margin-bottom: 14px;">
-              Untuk membayar dari BCA, Mandiri, BRI, BNI, atau bank lainnya, gunakan tab <strong>QRIS</strong> (mendukung semua aplikasi mobile banking) atau lanjutkan konfirmasi manual bersama kasir via WhatsApp.
+              Untuk membayar dari BCA, Mandiri, BRI, BNI, atau bank lainnya, gunakan tab <strong>QRIS</strong>
+              (mendukung semua aplikasi mobile banking) atau lanjutkan konfirmasi manual bersama kasir via WhatsApp.
             </p>
             <div style="display: flex; gap: 8px; flex-wrap: wrap;">
               <button type="button" class="btn-copy-raw" style="flex: 1; min-width: 150px;"
                 data-action="switchToQrisTab">
                 Gunakan QRIS Semua Bank
               </button>
-              <button type="button" class="btn-copy-raw" style="flex: 1; min-width: 150px; border-color: #146C36; color: #0C6B5E;"
+              <button type="button" class="btn-copy-raw"
+                style="flex: 1; min-width: 150px; border-color: #146C36; color: #0C6B5E;"
                 data-action="sendOrderToWhatsApp">
                 Konfirmasi via WhatsApp
               </button>
             </div>
           </div>
         </div>
+        <a class="whatsapp-fallback" id="payment-whatsapp-link" target="_blank" rel="noopener noreferrer" hidden>Buka WhatsApp untuk konfirmasi</a>
       </div>
     </div>
   </div>
 
   <!-- Order success receipt modal -->
   <div class="modal-backdrop" id="receipt-modal-backdrop" inert>
-    <div class="receipt-card" role="dialog" aria-modal="true" aria-label="Bukti pembayaran">
+    <div class="receipt-card" role="dialog" aria-modal="true" aria-label="Bukti pembayaran" tabindex="-1">
       <div class="bottom-sheet-grabber" aria-hidden="true"></div>
       <div class="receipt-icon-circle">
-        <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true">
+        <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"
+          aria-hidden="true">
           <polyline points="20 6 9 17 4 12" />
         </svg>
       </div>
@@ -761,7 +826,8 @@
 
       <div class="receipt-action-group">
         <button type="button" class="btn-thermal-print" data-action="printThermalReceipt">
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"
+            aria-hidden="true">
             <polyline points="6 9 6 2 18 2 18 9" />
             <path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2" />
             <rect x="6" y="14" width="12" height="8" />
@@ -769,14 +835,16 @@
           <span>Cetak Struk Kasir (Thermal POS)</span>
         </button>
         <button type="button" class="btn-whatsapp-order" data-action="shareReceiptWhatsApp">
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"
+            aria-hidden="true">
             <path
               d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z" />
           </svg>
           <span>Kirim Salinan Struk ke WhatsApp</span>
         </button>
+        <a class="whatsapp-fallback" id="receipt-whatsapp-link" target="_blank" rel="noopener noreferrer" hidden>Buka WhatsApp untuk berbagi struk</a>
         <button type="button" class="btn-receipt-finish" data-action="closeReceiptModal" style="margin-top: 4px;">
-          Kembali ke Katalog Menu
+          Tutup struk
         </button>
       </div>
     </div>
@@ -788,14 +856,17 @@
       <div class="bottom-sheet-grabber" aria-hidden="true"></div>
       <div class="modal-header">
         <span
-          style="font-size: 0.8rem; font-weight: 700; text-transform: uppercase; color: var(--accent-terracotta);">Detail produk</span>
-        <button type="button" class="drawer-close" data-action="closeQuickView" aria-label="Tutup detail produk">&times;</button>
+          style="font-size: 0.8rem; font-weight: 700; text-transform: uppercase; color: var(--accent-terracotta);">Detail
+          produk</span>
+        <button type="button" class="drawer-close" data-action="closeQuickView"
+          aria-label="Tutup detail produk">&times;</button>
       </div>
 
       <div class="quick-view-grid">
         <div class="quick-view-media">
-          <img id="qv-img" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 400 300'%3E%3Crect width='400' height='300' fill='%23EFE3D2'/%3E%3C/svg%3E" alt="Foto detail produk pilihan" width="400" height="300"
-            style="aspect-ratio: 4/3; object-fit: cover;" />
+          <img id="qv-img"
+            src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 400 300'%3E%3Crect width='400' height='300' fill='%23EFE3D2'/%3E%3C/svg%3E"
+            alt="Foto detail produk pilihan" width="400" height="300" style="aspect-ratio: 4/3; object-fit: cover;" />
         </div>
         <div class="quick-view-body">
           <div class="quick-view-header">
@@ -815,7 +886,8 @@
 
           <div class="quick-view-actions">
             <button type="button" class="btn-add-variant" data-action="addQuickViewToCart">
-              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"
+                aria-hidden="true">
                 <path d="M12 5v14M5 12h14" />
               </svg>
               <span>Tambah ke Pesanan</span>
@@ -827,8 +899,7 @@
   </div>
 
   <!-- Live order tracker dock & modal -->
-  <button type="button" class="order-tracker-dock" id="order-tracker-dock"
-    data-action="openOrderTrackerModal"
+  <button type="button" class="order-tracker-dock" id="order-tracker-dock" data-action="openOrderTrackerModal"
     title="Klik untuk lihat progres pesanan Anda">
     <span class="tracker-dock-indicator" aria-hidden="true"></span>
     <span class="tracker-dock-copy">
@@ -858,6 +929,7 @@
       </div>
 
       <div class="tracker-step-controls">
+        <button type="button" class="btn-secondary" id="tracker-receipt-btn" data-action="viewReceipt" hidden>Lihat struk</button>
         <button type="button" class="btn-secondary" data-action="clearActiveOrder"
           style="font-size: 0.85rem; color: var(--accent-terracotta);">
           Arsipkan
@@ -872,26 +944,39 @@
       <div class="bottom-sheet-grabber" aria-hidden="true"></div>
       <div class="modal-header" style="padding: 16px 20px; border-bottom: 1px solid var(--border-hairline);">
         <div>
-          <span style="font-size: 0.76rem; font-weight: 700; text-transform: uppercase; color: var(--brand-forest);">Akses Terbatas</span>
-          <h2 id="admin-login-title" style="font-family: var(--font-serif); font-size: 1.35rem; font-weight: 700;">Login Admin</h2>
+          <span
+            style="font-size: 0.76rem; font-weight: 700; text-transform: uppercase; color: var(--brand-forest);">Akses
+            Terbatas</span>
+          <h2 id="admin-login-title" style="font-family: var(--font-serif); font-size: 1.35rem; font-weight: 700;">Login
+            Admin</h2>
         </div>
-        <button type="button" class="drawer-close" data-action="closeAdminLoginModal" aria-label="Tutup login admin">&times;</button>
+        <button type="button" class="drawer-close" data-action="closeAdminLoginModal"
+          aria-label="Tutup login admin">&times;</button>
       </div>
 
       <div class="admin-auth-body">
-        <div class="admin-auth-icon"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg></div>
-        <p class="admin-auth-copy">Gunakan token INVENTORY_ADMIN_TOKEN dari pengelola server. Akses diverifikasi oleh backend; token hanya disimpan dalam memori halaman ini.</p>
+        <div class="admin-auth-icon"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+            stroke-width="2" aria-hidden="true">
+            <rect x="3" y="11" width="18" height="11" rx="2" />
+            <path d="M7 11V7a5 5 0 0 1 10 0v4" />
+          </svg></div>
+        <p class="admin-auth-copy">Gunakan token INVENTORY_ADMIN_TOKEN dari pengelola server. Akses diverifikasi oleh
+          backend; token hanya disimpan dalam memori halaman ini.</p>
 
         <form id="admin-login-form" data-submit="submitAdminLogin" style="margin: 0;">
           <div class="admin-auth-field">
             <label for="admin-login-password">Token admin backend</label>
-            <input id="admin-login-password" type="password" class="customer-input-field" autocomplete="off" placeholder="Token admin backend" aria-describedby="admin-token-help" required />
-            <small id="admin-token-help" style="display:block; font-size:0.75rem; color:var(--ink-secondary); margin-top:4px;">
+            <input id="admin-login-password" type="password" class="customer-input-field" autocomplete="off"
+              placeholder="Token admin backend" aria-describedby="admin-token-help" required />
+            <small id="admin-token-help"
+              style="display:block; font-size:0.75rem; color:var(--ink-secondary); margin-top:4px;">
               Tidak ada password demo. Muat ulang halaman atau keluar untuk menghapus token.
             </small>
           </div>
 
-          <div id="admin-login-error" role="alert" style="display:none; background:#FEE2E2; color:#B91C1C; border:1px solid #FCA5A5; padding:8px 12px; border-radius:6px; font-size:0.78rem; margin:10px 0 0;"></div>
+          <div id="admin-login-error" role="alert"
+            style="display:none; background:#FEE2E2; color:#B91C1C; border:1px solid #FCA5A5; padding:8px 12px; border-radius:6px; font-size:0.78rem; margin:10px 0 0;">
+          </div>
 
           <div class="admin-auth-actions" style="margin-top:16px;">
             <button class="btn-secondary" type="button" data-action="closeAdminLoginModal">Batal</button>
@@ -904,7 +989,8 @@
 
   <!-- Store admin dashboard modal -->
   <div class="modal-backdrop" id="admin-dashboard-modal-backdrop" inert>
-    <div class="admin-dashboard-modal admin-workspace-shell" id="admin-workspace-shell" role="dialog" aria-modal="true" aria-labelledby="modal-admin-title">
+    <div class="admin-dashboard-modal admin-workspace-shell" id="admin-workspace-shell" role="dialog" aria-modal="true"
+      aria-labelledby="modal-admin-title">
       <div class="bottom-sheet-grabber" aria-hidden="true"></div>
       <div class="modal-header" style="padding: 16px 20px; border-bottom: 1px solid var(--border-hairline);">
         <div>
@@ -916,7 +1002,9 @@
         </div>
         <div style="display:flex; align-items:center; gap:8px; flex-wrap: wrap; justify-content:flex-end;">
           <span class="status-badge-step admin-sync-badge" style="font-size:0.75rem;">Sinkronisasi browser</span>
-          <span id="admin-live-sync" style="font-size:0.75rem; color: var(--ink-secondary); font-family: var(--font-mono);">Menyiapkan data...</span>
+          <span id="admin-live-sync"
+            style="font-size:0.75rem; color: var(--ink-secondary); font-family: var(--font-mono);">Menyiapkan
+            data...</span>
           <button class="btn-secondary btn-admin-sm" type="button" data-action="logoutAdminSession">Keluar</button>
         </div>
         <button type="button" class="drawer-close" data-action="closeAdminDashboardModal"
@@ -953,334 +1041,375 @@
 
         <div class="admin-workspace-main">
 
-      <div class="admin-body">
-        <div id="admin-live-alert-banner" class="admin-live-alert" role="status" aria-live="polite" hidden></div>
-        <div id="admin-orders-error-banner" class="admin-error-banner" role="alert" hidden></div>
-        <section id="admin-section-overview" class="admin-section-view" aria-labelledby="admin-overview-title">
-          <div class="admin-section-heading">
-            <div>
-              <h3 id="admin-overview-title">Ringkasan operasional hari ini</h3>
-              <p>Pantau antrean pesanan yang butuh konfirmasi, stok produk, dan kesiapan QRIS dari satu tempat.</p>
-            </div>
-            <div class="admin-section-actions">
-              <button type="button" class="btn-primary" data-action="switchAdminSection" data-admin-section="orders">Buka pesanan</button>
-              <button type="button" class="btn-secondary" data-action="switchAdminSection" data-admin-section="catalog">Kelola katalog</button>
-            </div>
-          </div>
-          <div class="admin-overview-grid">
-            <button type="button" class="admin-overview-link" data-action="switchAdminSection" data-admin-section="orders">
-              <span>Pesanan masuk</span>
-              <strong id="admin-overview-orders">Memuat antrean pesanan</strong>
-            </button>
-            <button type="button" class="admin-overview-link" data-action="switchAdminSection" data-admin-section="catalog">
-              <span>Produk toko</span>
-              <strong id="admin-overview-products">Memuat katalog dan stok</strong>
-            </button>
-            <button type="button" class="admin-overview-link" data-action="switchAdminSection" data-admin-section="payments">
-              <span>Pembayaran</span>
-              <strong id="admin-overview-payments">Atur QRIS toko</strong>
-            </button>
-          </div>
-          <div class="admin-overview-panels">
-            <div class="admin-panel-card">
-              <div class="admin-panel-head">
-                <h4>Antrean perlu tindakan</h4>
-                <button type="button" class="btn-secondary btn-admin-sm" data-action="switchAdminSection" data-admin-section="orders">Lihat semua</button>
-              </div>
-              <div id="admin-overview-queue" class="admin-queue-list">
-                <p class="admin-panel-muted">Menyiapkan daftar pesanan aktif...</p>
-              </div>
-            </div>
-            <div class="admin-panel-card">
-              <div class="admin-panel-head">
-                <h4>Kesiapan kanal bayar</h4>
-                <button type="button" class="btn-secondary btn-admin-sm" data-action="switchAdminSection" data-admin-section="payments">Kelola QRIS</button>
-              </div>
-              <div class="admin-health-list">
-                <div class="admin-health-item">
-                  <span>QRIS toko</span>
-                  <strong id="admin-overview-qris">Memeriksa konfigurasi...</strong>
+          <div class="admin-body">
+            <div id="admin-live-alert-banner" class="admin-live-alert" role="status" aria-live="polite" hidden></div>
+            <div id="admin-orders-error-banner" class="admin-error-banner" role="alert" hidden></div>
+            <section id="admin-section-overview" class="admin-section-view" aria-labelledby="admin-overview-title">
+              <div class="admin-section-heading">
+                <div>
+                  <h3 id="admin-overview-title">Ringkasan operasional hari ini</h3>
+                  <p>Pantau antrean pesanan yang butuh konfirmasi, stok produk, dan kesiapan QRIS dari satu tempat.</p>
                 </div>
-                <div class="admin-health-item">
-                  <span>Notifikasi kasir &amp; webhook</span>
-                  <strong id="admin-overview-webhook">Siap dipantau</strong>
+                <div class="admin-section-actions">
+                  <button type="button" class="btn-primary" data-action="switchAdminSection"
+                    data-admin-section="orders">Buka pesanan</button>
+                  <button type="button" class="btn-secondary" data-action="switchAdminSection"
+                    data-admin-section="catalog">Kelola katalog</button>
                 </div>
               </div>
-            </div>
-          </div>
-        </section>
-
-        <section id="admin-section-orders" class="admin-section-view" aria-labelledby="admin-orders-section-title" hidden>
-          <h3 id="admin-orders-section-title" class="sr-only">Pesanan</h3>
-        <div id="admin-view-orders" class="admin-tab-view">
-          <section class="admin-ops-summary" id="admin-ops-summary" aria-label="Ringkasan operasional">
-            <div class="admin-ops-intro">
-              <h4>Pesanan yang perlu perhatian</h4>
-              <p id="admin-sync-status">Data lokal tersimpan di browser ini. Perubahan antar-tab akan muncul otomatis.</p>
-            </div>
-            <div class="admin-ops-counts">
-              <div class="admin-ops-count">
-                <span>Perlu tindakan</span>
-                <strong id="admin-needs-action">0</strong>
+              <div class="admin-overview-grid">
+                <button type="button" class="admin-overview-link" data-action="switchAdminSection"
+                  data-admin-section="orders">
+                  <span>Pesanan masuk</span>
+                  <strong id="admin-overview-orders">Memuat antrean pesanan</strong>
+                </button>
+                <button type="button" class="admin-overview-link" data-action="switchAdminSection"
+                  data-admin-section="catalog">
+                  <span>Produk toko</span>
+                  <strong id="admin-overview-products">Memuat katalog dan stok</strong>
+                </button>
+                <button type="button" class="admin-overview-link" data-action="switchAdminSection"
+                  data-admin-section="payments">
+                  <span>Pembayaran</span>
+                  <strong id="admin-overview-payments">Atur QRIS toko</strong>
+                </button>
               </div>
-              <div class="admin-ops-count">
-                <span>Pesanan aktif</span>
-                <strong id="admin-active-orders">0</strong>
-              </div>
-            </div>
-          </section>
-
-          <!-- Sales Metrics -->
-          <div class="admin-metrics-grid">
-            <div class="metric-card metric-card-primary">
-              <span class="metric-title">Total Omzet Penjualan</span>
-              <span class="metric-value" id="admin-metric-omzet">Rp 0</span>
-              <span class="metric-sub">Pesanan lunas &amp; diproses</span>
-            </div>
-            <div class="metric-card">
-              <span class="metric-title">Total Pesanan</span>
-              <span class="metric-value" id="admin-metric-orders">0</span>
-              <span class="metric-sub">Semua pesanan tercatat</span>
-            </div>
-            <div class="metric-card">
-              <span class="metric-title">Rata-rata Order Lunas</span>
-              <span class="metric-value" id="admin-metric-aov">Rp 0</span>
-              <span class="metric-sub">Omzet dibagi transaksi lunas</span>
-            </div>
-            <div class="metric-card">
-              <span class="metric-title">Transaksi Lunas</span>
-              <span class="metric-value" id="admin-metric-settled">0</span>
-              <span class="metric-sub">Pembayaran terverifikasi</span>
-            </div>
-          </div>
-
-          <!-- Orders Table -->
-          <div>
-            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px;">
-              <div>
-                <h4 style="font-size: 0.95rem; font-weight: 700;">Daftar pesanan terbaru</h4>
-              </div>
-              <span style="font-size: 0.78rem; color: var(--ink-secondary);" id="admin-orders-count">0 pesanan
-                tercatat</span>
-            </div>
-            <p id="admin-empty-state" class="admin-empty-state" hidden>
-              Belum ada pesanan di server maupun browser ini. Pesanan baru dari storefront akan muncul otomatis di sini.
-            </p>
-            <div class="admin-table-container" id="admin-orders-table-wrap">
-              <table class="admin-orders-table">
-                <thead>
-                  <tr>
-                    <th>No. Invoice</th>
-                    <th>Waktu</th>
-                    <th>Pemesan</th>
-                    <th>Item Pesanan</th>
-                    <th>Metode</th>
-                    <th>Total Tagihan</th>
-                    <th>Status</th>
-                    <th>Aksi</th>
-                  </tr>
-                </thead>
-                <tbody id="admin-orders-tbody">
-                  <!-- Populated dynamically -->
-                </tbody>
-              </table>
-            </div>
-          </div>
-        </div>
-        </section>
-
-        <section id="admin-section-catalog" class="admin-section-view" aria-labelledby="admin-catalog-section-title" hidden>
-          <h3 id="admin-catalog-section-title" class="sr-only">Katalog</h3>
-        <div id="admin-view-products" class="admin-tab-view">
-          <div
-            style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 14px; flex-wrap: wrap; gap: 8px;">
-            <div>
-              <h4 style="font-size: 1rem; font-weight: 700; color: var(--ink-primary); margin-bottom: 2px;">Katalog
-                Produk &amp; Stok Toko</h4>
-              <p style="font-size: 0.78rem; color: var(--ink-secondary); margin: 0;">Tambah produk baru, ubah
-                ketersediaan stok ready atau habis, atau hapus produk.</p>
-            </div>
-            <div style="display: flex; gap: 8px; flex-wrap: wrap;">
-              <button type="button" class="btn-primary btn-admin-sm" data-action="toggleAddProductForm"
-                style="background: var(--brand-forest);">
-                + Tambah Produk Baru
-              </button>
-              <button type="button" class="btn-secondary btn-admin-sm" data-action="resetProductsToDefault"
-                title="Pulihkan daftar produk bawaan awal">
-                ↺ Reset Default
-              </button>
-            </div>
-          </div>
-
-          <!-- Collapsible Add Product Form -->
-          <div id="admin-product-form-box" class="admin-product-form-box" style="display: none;">
-            <div class="admin-product-form-header">
-              <h4 id="admin-product-form-title" style="font-size: 0.92rem; color: var(--brand-forest); margin: 0;">Tambah Produk Baru ke Toko</h4>
-              <button type="button" data-action="toggleAddProductForm" data-arg="false" aria-label="Tutup formulir produk"
-                style="background: none; border: none; font-size: 1.2rem; cursor: pointer; color: var(--ink-secondary); min-width: 44px; min-height: 44px; display: inline-flex; align-items: center; justify-content: center;">&times;</button>
-            </div>
-            <form id="admin-new-product-form" data-submit="submitNewProduct">
-              <div class="admin-form-grid">
-                <div class="admin-field-group">
-                  <label class="admin-field-label" for="new-prod-name">Nama Produk *</label>
-                  <input type="text" id="new-prod-name" class="customer-input-field"
-                    placeholder="Contoh: Kopi Susu Aren Gula Jawa" required />
-                </div>
-                <div class="admin-field-group">
-                  <label class="admin-field-label" for="new-prod-category">Kategori *</label>
-                  <div class="admin-category-row">
-                    <select id="new-prod-category" class="customer-input-field" required>
-                      <option value="makanan">Makanan Gourmet</option>
-                      <option value="minuman">Minuman Artisan</option>
-                      <option value="barang">Kriya & Rumah</option>
-                      <option value="fashion">Fashion & Busana</option>
-                      <option value="gadget">Gadget & Tech</option>
-                      <option value="digital">Produk Digital</option>
-                    </select>
-                    <button type="button" class="btn-secondary btn-admin-sm" id="btn-toggle-new-category" data-action="toggleCustomCategoryInput">+ Kategori</button>
+              <div class="admin-overview-panels">
+                <div class="admin-panel-card">
+                  <div class="admin-panel-head">
+                    <h4>Antrean perlu tindakan</h4>
+                    <button type="button" class="btn-secondary btn-admin-sm" data-action="switchAdminSection"
+                      data-admin-section="orders">Lihat semua</button>
                   </div>
-                  <div id="admin-new-category-box" class="admin-new-category-box" hidden>
-                    <input type="text" id="admin-new-category-name" class="customer-input-field" placeholder="Nama kategori baru" maxlength="36" />
-                    <button type="button" class="btn-primary btn-admin-sm" style="background: var(--brand-forest);" data-action="addCustomProductCategory">Tambah</button>
+                  <div id="admin-overview-queue" class="admin-queue-list">
+                    <p class="admin-panel-muted">Menyiapkan daftar pesanan aktif...</p>
                   </div>
                 </div>
-                <div class="admin-field-group">
-                  <label class="admin-field-label" for="new-prod-price">Harga (Rp) *</label>
-                  <input type="number" id="new-prod-price" class="customer-input-field" placeholder="35000" min="1"
-                    max="1000000000" step="1" required />
-                </div>
-                <div class="admin-field-group">
-                  <label class="admin-field-label" for="new-prod-tag">Label / Badge</label>
-                  <input type="text" id="new-prod-tag" class="customer-input-field"
-                    placeholder="Contoh: Menu Baru, Best Seller" />
-                </div>
-                <div class="admin-field-group" style="grid-column: 1 / -1;">
-                  <label class="admin-checkbox-label" for="new-prod-requires-shipping">
-                    <input type="checkbox" id="new-prod-requires-shipping" checked />
-                    <span>Gunakan pengiriman kurir / fisik untuk produk ini (hilangkan centang untuk produk digital atau tanpa kurir)</span>
-                  </label>
-                </div>
-                <div class="admin-field-group" style="grid-column: 1 / -1;">
-                  <label class="admin-field-label" for="new-prod-image">URL Foto Produk</label>
-                  <input type="url" id="new-prod-image" class="customer-input-field"
-                    placeholder="https://images.unsplash.com/... (kosongkan untuk gambar otomatis)" />
-                </div>
-                <div class="admin-field-group" style="grid-column: 1 / -1;">
-                  <label class="admin-field-label" for="new-prod-desc">Deskripsi Singkat</label>
-                  <input type="text" id="new-prod-desc" class="customer-input-field"
-                    placeholder="Deskripsi bahan, rasa, atau spesifikasi produk..." />
-                </div>
-                <div class="admin-field-group" style="grid-column: 1 / -1;">
-                  <label class="admin-field-label" for="new-prod-story">Cerita Produk / Detail Asal (Opsional)</label>
-                  <textarea id="new-prod-story" class="customer-input-field" rows="2"
-                    placeholder="Cerita asal bahan, proses pembuatan, atau saran penyajian..."></textarea>
+                <div class="admin-panel-card">
+                  <div class="admin-panel-head">
+                    <h4>Kesiapan kanal bayar</h4>
+                    <button type="button" class="btn-secondary btn-admin-sm" data-action="switchAdminSection"
+                      data-admin-section="payments">Kelola QRIS</button>
+                  </div>
+                  <div class="admin-health-list">
+                    <div class="admin-health-item">
+                      <span>QRIS toko</span>
+                      <strong id="admin-overview-qris">Memeriksa konfigurasi...</strong>
+                    </div>
+                    <div class="admin-health-item">
+                      <span>Notifikasi kasir &amp; webhook</span>
+                      <strong id="admin-overview-webhook">Siap dipantau</strong>
+                    </div>
+                  </div>
                 </div>
               </div>
-              <div style="display: flex; justify-content: flex-end; gap: 8px; margin-top: 12px;">
-                <button type="button" class="btn-secondary btn-admin-sm" data-action="toggleAddProductForm" data-arg="false">Batal</button>
-                <button type="submit" class="btn-primary btn-admin-sm"
-                  style="background: var(--brand-forest);"><span id="admin-product-submit-label">Simpan Produk</span></button>
-              </div>
-            </form>
-          </div>
+            </section>
 
-          <!-- Product Inventory Table -->
-          <div class="admin-table-container">
-            <table class="admin-orders-table admin-catalog-table">
-              <thead>
-                <tr>
-                  <th>Produk</th>
-                  <th>Kategori</th>
-                  <th>Harga</th>
-                  <th>Status Stok</th>
-                  <th>Aksi</th>
-                </tr>
-              </thead>
-              <tbody id="admin-products-tbody">
-                <!-- Populated dynamically via renderAdminProductsTable() -->
-              </tbody>
-            </table>
-          </div>
-        </div>
-        </section>
+            <section id="admin-section-orders" class="admin-section-view" aria-labelledby="admin-orders-section-title"
+              hidden>
+              <h3 id="admin-orders-section-title" class="sr-only">Pesanan</h3>
+              <div id="admin-view-orders" class="admin-tab-view">
+                <section class="admin-ops-summary" id="admin-ops-summary" aria-label="Ringkasan operasional">
+                  <div class="admin-ops-intro">
+                    <h4>Pesanan yang perlu perhatian</h4>
+                    <p id="admin-sync-status">Data lokal tersimpan di browser ini. Perubahan antar-tab akan muncul
+                      otomatis.</p>
+                  </div>
+                  <div class="admin-ops-counts">
+                    <div class="admin-ops-count">
+                      <span>Perlu tindakan</span>
+                      <strong id="admin-needs-action">0</strong>
+                    </div>
+                    <div class="admin-ops-count">
+                      <span>Pesanan aktif</span>
+                      <strong id="admin-active-orders">0</strong>
+                    </div>
+                  </div>
+                </section>
 
-        <section id="admin-section-storefront" class="admin-section-view" aria-labelledby="admin-storefront-title" hidden>
-          <div class="admin-section-heading">
-            <div>
-              <h3 id="admin-storefront-title">Kontrol tampilan toko</h3>
-              <p>Atur data toko yang sudah terhubung ke tampilan pelanggan. Perubahan disimpan dan dibagikan otomatis ke tab lain.</p>
-            </div>
-            <button type="button" class="btn-secondary" data-action="switchAdminSection" data-admin-section="catalog">Buka katalog</button>
-          </div>
-          <div class="admin-settings-grid">
-            <section class="admin-settings-card" aria-labelledby="admin-store-contact-title">
-              <h4 id="admin-store-contact-title">Nomor WhatsApp penerima pesanan</h4>
-              <p>Nomor ini dipakai saat pelanggan mengirim ringkasan pesanan ke toko.</p>
-              <label class="admin-field-label" for="admin-storefront-whatsapp">Nomor WhatsApp</label>
-              <input type="tel" id="admin-storefront-whatsapp" class="customer-input-field" placeholder="62812..." aria-describedby="admin-storefront-whatsapp-note" />
-              <small id="admin-storefront-whatsapp-note" style="display:block; margin-top:-4px; margin-bottom:10px; font-size:0.78rem; color:var(--ink-secondary); line-height:1.45;">Default bawaan memakai nomor contoh demo (6281234567890). Ganti dengan nomor WhatsApp toko Anda.</small>
-              <button type="button" class="btn-primary" data-action="saveAdminStorefrontSetting" data-setting="merchantWhatsApp">Simpan kontak</button>
-            </section>
-            <section class="admin-settings-card" aria-labelledby="admin-store-hours-title">
-              <h4 id="admin-store-hours-title">Jam operasional dan status</h4>
-              <label class="admin-field-label" for="admin-storefront-hours">Jam operasional</label>
-              <input type="text" id="admin-storefront-hours" class="customer-input-field" placeholder="08:00 - 22:00" />
-              <p>Jam ditampilkan sebagai informasi. Status buka atau tutup diatur manual, bukan jadwal otomatis.</p>
-              <label><input type="checkbox" id="admin-storefront-is-open" checked /> Toko sedang buka</label>
-              <button type="button" class="btn-primary" data-action="saveAdminStorefrontSetting" data-setting="availability">Simpan ketersediaan</button>
-            </section>
-            <section class="admin-settings-card" aria-labelledby="admin-store-shipping-title">
-              <h4 id="admin-store-shipping-title">Pengaturan Kurir &amp; Pengambilan</h4>
-              <p>Tentukan apakah kurir pengantaran dan opsi ambil di toko aktif bagi pembeli.</p>
-              <label class="admin-checkbox-label" for="admin-storefront-shipping-enabled"><input type="checkbox" id="admin-storefront-shipping-enabled" checked /> <span>Aktifkan layanan kurir pengantaran</span></label>
-              <label class="admin-checkbox-label" for="admin-storefront-pickup-enabled"><input type="checkbox" id="admin-storefront-pickup-enabled" checked /> <span>Aktifkan opsi ambil di toko</span></label>
-              <button type="button" class="btn-primary" data-action="saveAdminStorefrontSetting" data-setting="shipping">Simpan pengaturan kurir</button>
-            </section>
-            <section class="admin-settings-card" aria-labelledby="admin-store-catalog-title">
-              <h4 id="admin-store-catalog-title">Produk yang tampil ke pelanggan</h4>
-              <p id="admin-storefront-catalog-status">Memuat jumlah produk dari katalog...</p>
-              <button type="button" class="btn-secondary" data-action="switchAdminSection" data-admin-section="catalog">Edit produk dan stok</button>
-            </section>
-            <section class="admin-settings-card admin-settings-card-muted" aria-labelledby="admin-storefront-scope-title">
-              <h4 id="admin-storefront-scope-title">Konten editorial</h4>
-              <p>Hero dan blok showcase otomatis mengikuti produk unggulan di katalog yang masih aktif dan tersedia.</p>
-            </section>
-          </div>
-        </section>
+                <!-- Sales Metrics -->
+                <div class="admin-metrics-grid">
+                  <div class="metric-card metric-card-primary">
+                    <span class="metric-title">Total Omzet Penjualan</span>
+                    <span class="metric-value" id="admin-metric-omzet">Rp 0</span>
+                    <span class="metric-sub">Pesanan lunas &amp; diproses</span>
+                  </div>
+                  <div class="metric-card">
+                    <span class="metric-title">Total Pesanan</span>
+                    <span class="metric-value" id="admin-metric-orders">0</span>
+                    <span class="metric-sub">Semua pesanan tercatat</span>
+                  </div>
+                  <div class="metric-card">
+                    <span class="metric-title">Rata-rata Order Lunas</span>
+                    <span class="metric-value" id="admin-metric-aov">Rp 0</span>
+                    <span class="metric-sub">Omzet dibagi transaksi lunas</span>
+                  </div>
+                  <div class="metric-card">
+                    <span class="metric-title">Transaksi Lunas</span>
+                    <span class="metric-value" id="admin-metric-settled">0</span>
+                    <span class="metric-sub">Pembayaran terverifikasi</span>
+                  </div>
+                </div>
 
-        <section id="admin-section-payments" class="admin-section-view" aria-labelledby="admin-payments-title" hidden>
-          <div class="admin-section-heading">
-            <div>
-              <h3 id="admin-payments-title">Kelola QRIS Toko</h3>
-              <p>Memuat panel upload poster QRIS, string EMVCo, dan log webhook merchant...</p>
-            </div>
-          </div>
-        </section>
-
-        <section id="admin-section-tools" class="admin-section-view" aria-labelledby="admin-tools-title" hidden>
-          <div class="admin-section-heading">
-            <div>
-              <h3 id="admin-tools-title">Alat operasional toko</h3>
-              <p>Ekspor catatan transaksi ke CSV dan uji sistem peringatan kasir browser secara langsung.</p>
-            </div>
-          </div>
-          <div class="admin-settings-grid">
-            <section class="admin-settings-card" aria-labelledby="admin-tool-export-title">
-              <h4 id="admin-tool-export-title">Rekap &amp; Ekspor Data</h4>
-              <p>Unduh seluruh riwayat pesanan dalam format CSV untuk pembukuan kasir atau rekap harian.</p>
-              <button type="button" class="btn-primary" data-action="exportOrdersCSV">Ekspor CSV</button>
-            </section>
-            <section class="admin-settings-card" aria-labelledby="admin-tool-alert-title">
-              <h4 id="admin-tool-alert-title">Peringatan Pesanan Baru</h4>
-              <p>Notifikasi berlaku di browser ini untuk pesanan baru yang tercatat saat dashboard kasir dibuka.</p>
-              <div style="display:flex; gap:8px; flex-wrap:wrap; margin-top:4px;">
-                <button type="button" class="btn-secondary" data-action="requestNotificationPermission">Aktifkan notifikasi</button>
-                <button type="button" class="btn-secondary" data-action="testNotificationSound">Tes bunyi kasir</button>
+                <!-- Orders Table -->
+                <div>
+                  <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px;">
+                    <div>
+                      <h4 style="font-size: 0.95rem; font-weight: 700;">Daftar pesanan terbaru</h4>
+                    </div>
+                    <span style="font-size: 0.78rem; color: var(--ink-secondary);" id="admin-orders-count">0 pesanan
+                      tercatat</span>
+                  </div>
+                  <p id="admin-empty-state" class="admin-empty-state" hidden>
+                    Belum ada pesanan di server maupun browser ini. Pesanan baru dari storefront akan muncul otomatis di
+                    sini.
+                  </p>
+                  <div class="admin-table-container" id="admin-orders-table-wrap">
+                    <table class="admin-orders-table">
+                      <thead>
+                        <tr>
+                          <th>No. Invoice</th>
+                          <th>Waktu</th>
+                          <th>Pemesan</th>
+                          <th>Item Pesanan</th>
+                          <th>Metode</th>
+                          <th>Total Tagihan</th>
+                          <th>Status</th>
+                          <th>Aksi</th>
+                        </tr>
+                      </thead>
+                      <tbody id="admin-orders-tbody">
+                        <!-- Populated dynamically -->
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
               </div>
             </section>
+
+            <section id="admin-section-catalog" class="admin-section-view" aria-labelledby="admin-catalog-section-title"
+              hidden>
+              <h3 id="admin-catalog-section-title" class="sr-only">Katalog</h3>
+              <div id="admin-view-products" class="admin-tab-view">
+                <div
+                  style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 14px; flex-wrap: wrap; gap: 8px;">
+                  <div>
+                    <h4 style="font-size: 1rem; font-weight: 700; color: var(--ink-primary); margin-bottom: 2px;">
+                      Katalog
+                      Produk &amp; Stok Toko</h4>
+                    <p style="font-size: 0.78rem; color: var(--ink-secondary); margin: 0;">Tambah produk baru, ubah
+                      ketersediaan stok ready atau habis, atau hapus produk.</p>
+                  </div>
+                  <div style="display: flex; gap: 8px; flex-wrap: wrap;">
+                    <button type="button" class="btn-primary btn-admin-sm" data-action="toggleAddProductForm"
+                      style="background: var(--brand-forest);">
+                      + Tambah Produk Baru
+                    </button>
+                    <button type="button" class="btn-secondary btn-admin-sm" data-action="resetProductsToDefault"
+                      title="Pulihkan daftar produk bawaan awal">
+                      ↺ Reset Default
+                    </button>
+                  </div>
+                </div>
+
+                <!-- Collapsible Add Product Form -->
+                <div id="admin-product-form-box" class="admin-product-form-box" style="display: none;">
+                  <div class="admin-product-form-header">
+                    <h4 id="admin-product-form-title"
+                      style="font-size: 0.92rem; color: var(--brand-forest); margin: 0;">Tambah Produk Baru ke Toko</h4>
+                    <button type="button" data-action="toggleAddProductForm" data-arg="false"
+                      aria-label="Tutup formulir produk"
+                      style="background: none; border: none; font-size: 1.2rem; cursor: pointer; color: var(--ink-secondary); min-width: 44px; min-height: 44px; display: inline-flex; align-items: center; justify-content: center;">&times;</button>
+                  </div>
+                  <form id="admin-new-product-form" data-submit="submitNewProduct">
+                    <div class="admin-form-grid">
+                      <div class="admin-field-group">
+                        <label class="admin-field-label" for="new-prod-name">Nama Produk *</label>
+                        <input type="text" id="new-prod-name" class="customer-input-field"
+                          placeholder="Contoh: Kopi Susu Aren Gula Jawa" required />
+                      </div>
+                      <div class="admin-field-group">
+                        <label class="admin-field-label" for="new-prod-category">Kategori *</label>
+                        <div class="admin-category-row">
+                          <select id="new-prod-category" class="customer-input-field" required>
+                            <option value="makanan">Makanan Gourmet</option>
+                            <option value="minuman">Minuman Artisan</option>
+                            <option value="barang">Kriya & Rumah</option>
+                            <option value="fashion">Fashion & Busana</option>
+                            <option value="gadget">Gadget & Tech</option>
+                            <option value="digital">Produk Digital</option>
+                          </select>
+                          <button type="button" class="btn-secondary btn-admin-sm" id="btn-toggle-new-category"
+                            data-action="toggleCustomCategoryInput">+ Kategori</button>
+                        </div>
+                        <div id="admin-new-category-box" class="admin-new-category-box" hidden>
+                          <input type="text" id="admin-new-category-name" class="customer-input-field"
+                            placeholder="Nama kategori baru" maxlength="36" />
+                          <button type="button" class="btn-primary btn-admin-sm"
+                            style="background: var(--brand-forest);"
+                            data-action="addCustomProductCategory">Tambah</button>
+                        </div>
+                      </div>
+                      <div class="admin-field-group">
+                        <label class="admin-field-label" for="new-prod-price">Harga (Rp) *</label>
+                        <input type="number" id="new-prod-price" class="customer-input-field" placeholder="35000"
+                          min="1" max="1000000000" step="1" required />
+                      </div>
+                      <div class="admin-field-group">
+                        <label class="admin-field-label" for="new-prod-tag">Label / Badge</label>
+                        <input type="text" id="new-prod-tag" class="customer-input-field"
+                          placeholder="Contoh: Menu Baru, Best Seller" />
+                      </div>
+                      <div class="admin-field-group" style="grid-column: 1 / -1;">
+                        <label class="admin-checkbox-label" for="new-prod-requires-shipping">
+                          <input type="checkbox" id="new-prod-requires-shipping" checked />
+                          <span>Gunakan pengiriman kurir / fisik untuk produk ini (hilangkan centang untuk produk
+                            digital atau tanpa kurir)</span>
+                        </label>
+                      </div>
+                      <div class="admin-field-group" style="grid-column: 1 / -1;">
+                        <label class="admin-field-label" for="new-prod-image">URL Foto Produk</label>
+                        <input type="url" id="new-prod-image" class="customer-input-field"
+                          placeholder="https://images.unsplash.com/... (kosongkan untuk gambar otomatis)" />
+                      </div>
+                      <div class="admin-field-group" style="grid-column: 1 / -1;">
+                        <label class="admin-field-label" for="new-prod-desc">Deskripsi Singkat</label>
+                        <input type="text" id="new-prod-desc" class="customer-input-field"
+                          placeholder="Deskripsi bahan, rasa, atau spesifikasi produk..." />
+                      </div>
+                      <div class="admin-field-group" style="grid-column: 1 / -1;">
+                        <label class="admin-field-label" for="new-prod-story">Cerita Produk / Detail Asal
+                          (Opsional)</label>
+                        <textarea id="new-prod-story" class="customer-input-field" rows="2"
+                          placeholder="Cerita asal bahan, proses pembuatan, atau saran penyajian..."></textarea>
+                      </div>
+                    </div>
+                    <div style="display: flex; justify-content: flex-end; gap: 8px; margin-top: 12px;">
+                      <button type="button" class="btn-secondary btn-admin-sm" data-action="toggleAddProductForm"
+                        data-arg="false">Batal</button>
+                      <button type="submit" class="btn-primary btn-admin-sm"
+                        style="background: var(--brand-forest);"><span id="admin-product-submit-label">Simpan
+                          Produk</span></button>
+                    </div>
+                  </form>
+                </div>
+
+                <!-- Product Inventory Table -->
+                <div class="admin-table-container">
+                  <table class="admin-orders-table admin-catalog-table">
+                    <thead>
+                      <tr>
+                        <th>Produk</th>
+                        <th>Kategori</th>
+                        <th>Harga</th>
+                        <th>Status Stok</th>
+                        <th>Aksi</th>
+                      </tr>
+                    </thead>
+                    <tbody id="admin-products-tbody">
+                      <!-- Populated dynamically via renderAdminProductsTable() -->
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            </section>
+
+            <section id="admin-section-storefront" class="admin-section-view" aria-labelledby="admin-storefront-title"
+              hidden>
+              <div class="admin-section-heading">
+                <div>
+                  <h3 id="admin-storefront-title">Kontrol tampilan toko</h3>
+                  <p>Atur data toko yang sudah terhubung ke tampilan pelanggan. Perubahan disimpan dan dibagikan
+                    otomatis ke tab lain.</p>
+                </div>
+                <button type="button" class="btn-secondary" data-action="switchAdminSection"
+                  data-admin-section="catalog">Buka katalog</button>
+              </div>
+              <div class="admin-settings-grid">
+                <section class="admin-settings-card" aria-labelledby="admin-store-contact-title">
+                  <h4 id="admin-store-contact-title">Nomor WhatsApp penerima pesanan</h4>
+                  <p>Nomor ini dipakai saat pelanggan mengirim ringkasan pesanan ke toko.</p>
+                  <label class="admin-field-label" for="admin-storefront-whatsapp">Nomor WhatsApp</label>
+                  <input type="tel" id="admin-storefront-whatsapp" class="customer-input-field" placeholder="62812..."
+                    aria-describedby="admin-storefront-whatsapp-note" />
+                  <small id="admin-storefront-whatsapp-note"
+                    style="display:block; margin-top:-4px; margin-bottom:10px; font-size:0.78rem; color:var(--ink-secondary); line-height:1.45;">Default
+                    bawaan memakai nomor contoh demo (6281234567890). Ganti dengan nomor WhatsApp toko Anda.</small>
+                  <button type="button" class="btn-primary" data-action="saveAdminStorefrontSetting"
+                    data-setting="merchantWhatsApp">Simpan kontak</button>
+                </section>
+                <section class="admin-settings-card" aria-labelledby="admin-store-hours-title">
+                  <h4 id="admin-store-hours-title">Jam operasional dan status</h4>
+                  <label class="admin-field-label" for="admin-storefront-hours">Jam operasional</label>
+                  <input type="text" id="admin-storefront-hours" class="customer-input-field"
+                    placeholder="08:00 - 22:00" />
+                  <p>Jam ditampilkan sebagai informasi. Status buka atau tutup diatur manual, bukan jadwal otomatis.</p>
+                  <label><input type="checkbox" id="admin-storefront-is-open" checked /> Toko sedang buka</label>
+                  <button type="button" class="btn-primary" data-action="saveAdminStorefrontSetting"
+                    data-setting="availability">Simpan ketersediaan</button>
+                </section>
+                <section class="admin-settings-card" aria-labelledby="admin-store-shipping-title">
+                  <h4 id="admin-store-shipping-title">Pengaturan Kurir &amp; Pengambilan</h4>
+                  <p>Tentukan apakah kurir pengantaran dan opsi ambil di toko aktif bagi pembeli.</p>
+                  <label class="admin-checkbox-label" for="admin-storefront-shipping-enabled"><input type="checkbox"
+                      id="admin-storefront-shipping-enabled" checked /> <span>Aktifkan layanan kurir
+                      pengantaran</span></label>
+                  <label class="admin-checkbox-label" for="admin-storefront-pickup-enabled"><input type="checkbox"
+                      id="admin-storefront-pickup-enabled" checked /> <span>Aktifkan opsi ambil di toko</span></label>
+                  <button type="button" class="btn-primary" data-action="saveAdminStorefrontSetting"
+                    data-setting="shipping">Simpan pengaturan kurir</button>
+                </section>
+                <section class="admin-settings-card" aria-labelledby="admin-store-catalog-title">
+                  <h4 id="admin-store-catalog-title">Produk yang tampil ke pelanggan</h4>
+                  <p id="admin-storefront-catalog-status">Memuat jumlah produk dari katalog...</p>
+                  <button type="button" class="btn-secondary" data-action="switchAdminSection"
+                    data-admin-section="catalog">Edit produk dan stok</button>
+                </section>
+                <section class="admin-settings-card admin-settings-card-muted"
+                  aria-labelledby="admin-storefront-scope-title">
+                  <h4 id="admin-storefront-scope-title">Konten editorial</h4>
+                  <p>Hero dan blok showcase otomatis mengikuti produk unggulan di katalog yang masih aktif dan tersedia.
+                  </p>
+                </section>
+              </div>
+            </section>
+
+            <section id="admin-section-payments" class="admin-section-view" aria-labelledby="admin-payments-title"
+              hidden>
+              <div class="admin-section-heading">
+                <div>
+                  <h3 id="admin-payments-title">Kelola QRIS Toko</h3>
+                  <p>Memuat panel upload poster QRIS, string EMVCo, dan log webhook merchant...</p>
+                </div>
+              </div>
+            </section>
+
+            <section id="admin-section-tools" class="admin-section-view" aria-labelledby="admin-tools-title" hidden>
+              <div class="admin-section-heading">
+                <div>
+                  <h3 id="admin-tools-title">Alat operasional toko</h3>
+                  <p>Ekspor catatan transaksi ke CSV dan uji sistem peringatan kasir browser secara langsung.</p>
+                </div>
+              </div>
+              <div class="admin-settings-grid">
+                <section class="admin-settings-card" aria-labelledby="admin-tool-export-title">
+                  <h4 id="admin-tool-export-title">Rekap &amp; Ekspor Data</h4>
+                  <p>Unduh seluruh riwayat pesanan dalam format CSV untuk pembukuan kasir atau rekap harian.</p>
+                  <button type="button" class="btn-primary" data-action="exportOrdersCSV">Ekspor CSV</button>
+                </section>
+                <section class="admin-settings-card" aria-labelledby="admin-tool-alert-title">
+                  <h4 id="admin-tool-alert-title">Peringatan Pesanan Baru</h4>
+                  <p>Notifikasi berlaku di browser ini untuk pesanan baru yang tercatat saat dashboard kasir dibuka.</p>
+                  <div style="display:flex; gap:8px; flex-wrap:wrap; margin-top:4px;">
+                    <button type="button" class="btn-secondary" data-action="requestNotificationPermission">Aktifkan
+                      notifikasi</button>
+                    <button type="button" class="btn-secondary" data-action="testNotificationSound">Tes bunyi
+                      kasir</button>
+                  </div>
+                </section>
+              </div>
+            </section>
           </div>
-        </section>
-      </div>
         </div>
       </div>
     </div>
@@ -1288,7 +1417,8 @@
 
   <!-- Toast Notification Toaster -->
   <div class="toast-toaster" id="toast-notification" role="status" aria-live="polite">
-    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true">
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"
+      aria-hidden="true">
       <circle cx="12" cy="12" r="10" />
       <line x1="12" y1="8" x2="12" y2="12" />
       <line x1="12" y1="16" x2="12.01" y2="16" />
@@ -1298,8 +1428,10 @@
 
   <!-- Mobile bottom navigation -->
   <nav class="mobile-app-bar" aria-label="Navigasi Utama Ponsel">
-    <a href="#katalog" class="mobile-nav-item active" id="mob-nav-katalog" data-action="switchMobileTab" data-tab="katalog">
-      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+    <a href="#katalog" class="mobile-nav-item active" id="mob-nav-katalog" data-action="switchMobileTab"
+      data-tab="katalog">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+        aria-hidden="true">
         <rect x="3" y="3" width="7" height="7" rx="1" />
         <rect x="14" y="3" width="7" height="7" rx="1" />
         <rect x="14" y="14" width="7" height="7" rx="1" />
@@ -1308,16 +1440,17 @@
       <span>Katalog</span>
     </a>
     <button type="button" class="mobile-nav-item" id="mob-nav-search" data-action="focusMobileSearch">
-      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+        aria-hidden="true">
         <circle cx="11" cy="11" r="8" />
         <line x1="21" y1="21" x2="16.65" y2="16.65" />
       </svg>
       <span>Cari</span>
     </button>
-    <button type="button" class="mobile-nav-item mobile-cart-highlight" id="mob-nav-cart"
-      data-action="openCartDrawer">
+    <button type="button" class="mobile-nav-item mobile-cart-highlight" id="mob-nav-cart" data-action="openCartDrawer">
       <div class="mob-cart-icon-wrapper">
-        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"
+          aria-hidden="true">
           <path d="M6 2L3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4z" />
           <line x1="3" y1="6" x2="21" y2="6" />
           <path d="M16 10a4 4 0 0 1-8 0" />
@@ -1335,7 +1468,8 @@
         <div class="footer-brand-col">
           <div class="footer-brand">Atelier Nusantara</div>
           <p class="footer-tagline">
-            Makanan, minuman, kriya, fashion, gadget meja, dan produk digital dalam satu etalase. Bayar dengan QRIS nominal otomatis atau pesan lewat WhatsApp.
+            Makanan, minuman, kriya, fashion, gadget meja, dan produk digital dalam satu etalase. Bayar dengan QRIS
+            nominal otomatis atau pesan lewat WhatsApp.
           </p>
           <div class="footer-status" id="footer-status-wrap">
             <span class="footer-status-dot" id="footer-status-dot" aria-hidden="true"></span>
@@ -1355,8 +1489,10 @@
           <div class="footer-nav-col">
             <h2 class="footer-col-title">Layanan</h2>
             <ul class="footer-nav-list">
-              <li><button type="button" class="footer-link footer-action" data-action="openCartDrawer">Keranjang Belanja</button></li>
-              <li><button type="button" class="footer-link footer-action" data-action="openOrderTrackerModal">Lacak Pesanan</button></li>
+              <li><button type="button" class="footer-link footer-action" data-action="openCartDrawer">Keranjang
+                  Belanja</button></li>
+              <li><button type="button" class="footer-link footer-action" data-action="openOrderTrackerModal">Lacak
+                  Pesanan</button></li>
               <li>
                 <a href="#pembayaran-info" class="footer-link" id="footer-whatsapp-link" data-store-whatsapp>
                   <span id="footer-whatsapp-label">WhatsApp Toko</span>
@@ -1370,21 +1506,23 @@
       <section class="footer-privacy-panel" id="privasi" aria-labelledby="privasi-title" tabindex="-1" hidden>
         <div class="footer-privacy-head">
           <h2 id="privasi-title">Privasi data pesanan</h2>
-          <button type="button" class="footer-privacy-close"
-            data-action="closePrivacyAndFocusTrigger">Tutup</button>
+          <button type="button" class="footer-privacy-close" data-action="closePrivacyAndFocusTrigger">Tutup</button>
         </div>
         <div class="footer-privacy-grid">
           <div class="footer-privacy-item">
             <h3>Data pesanan</h3>
-            <p>Nama, nomor WhatsApp, alamat pengiriman (bila memakai kurir), rincian pesanan, dan total tagihan dicatat untuk memproses transaksi dan pengiriman Anda.</p>
+            <p>Nama, nomor WhatsApp, alamat pengiriman (bila memakai kurir), rincian pesanan, dan total tagihan dicatat
+              untuk memproses transaksi dan pengiriman Anda.</p>
           </div>
           <div class="footer-privacy-item">
             <h3>Penyimpanan browser lokal</h3>
-            <p>Keranjang dan daftar pesanan Anda juga disimpan di browser ini (localStorage). Hapus data situs di browser untuk menghapus salinan lokal.</p>
+            <p>Keranjang dan daftar pesanan Anda juga disimpan di browser ini (localStorage). Hapus data situs di
+              browser untuk menghapus salinan lokal.</p>
           </div>
           <div class="footer-privacy-item">
             <h3>Pesan lewat WhatsApp</h3>
-            <p>Jika memilih WhatsApp, ringkasan pesanan dan data Anda dikirim ke WhatsApp dan tunduk pada kebijakan WhatsApp.</p>
+            <p>Jika memilih WhatsApp, ringkasan pesanan dan data Anda dikirim ke WhatsApp dan tunduk pada kebijakan
+              WhatsApp.</p>
           </div>
           <div class="footer-privacy-item">
             <h3>Permintaan penghapusan</h3>
@@ -1396,7 +1534,8 @@
       <div class="footer-bottom">
         <span class="footer-copyright">&copy; 2026 Atelier Nusantara. Hak Cipta Dilindungi.</span>
         <div class="footer-meta-links">
-          <button type="button" class="footer-meta-btn" id="footer-privacy-trigger" aria-expanded="false" aria-controls="privasi" data-action="toggleFooterPrivacy">Privasi data pesanan</button>
+          <button type="button" class="footer-meta-btn" id="footer-privacy-trigger" aria-expanded="false"
+            aria-controls="privasi" data-action="toggleFooterPrivacy">Privasi data pesanan</button>
           <span class="footer-meta-sep" aria-hidden="true">/</span>
           <a href="?admin=1" class="footer-staff-link">Akses penjual</a>
         </div>
@@ -1407,7 +1546,7 @@
   <!-- GSAP Animation Engines (Local; QRCode ESM & jsQR loaded as needed) -->
   <script defer src="scripts/vendor/gsap.min.js"></script>
   <script defer src="scripts/vendor/ScrollTrigger.min.js"></script>
-  <script type="module" src="scripts/app.min.js?v=20261116-v32"></script>
+  <script type="module" src="scripts/app.min.js?v=20261228-v34"></script>
 </body>
 
 </html>

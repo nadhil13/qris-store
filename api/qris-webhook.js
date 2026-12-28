@@ -1,5 +1,6 @@
 import { createHash, timingSafeEqual } from 'node:crypto';
 import { INVENTORY_SCRIPT } from './lib/inventory-script.js';
+import { inventoryCommand as kvCommand } from './lib/inventory-kv.js';
 import { authorizeInventoryAdmin, INVENTORY_SEED_PRODUCTS } from './inventory.js';
 
 const MAX_WEBHOOK_BODY = 16 * 1024;
@@ -11,36 +12,28 @@ const normalizeSecret = (value) => String(value ?? '').trim().replace(/^(['"])([
 const digest = (value) => createHash('sha256').update(String(value)).digest();
 
 function cleanAmountNumber(raw) {
-  if (typeof raw === 'number' && Number.isFinite(raw) && raw > 0) {
-    return Math.round(raw);
-  }
+  if (typeof raw === 'number') return Number.isSafeInteger(raw) && raw > 0 ? raw : null;
   if (typeof raw !== 'string') return null;
   const trimmed = raw.trim();
   if (!trimmed) return null;
   const withoutCurrency = trimmed.replace(/^(?:Rp\.?|IDR)\s*/i, '').trim();
-  // Support formatted Indonesian totals ("173.412" / "54.000,00") or comma-grouped ("54,000.00").
-  const stripDecimals = withoutCurrency
-    .replace(/,[0-9]{1,2}$/, '')
-    .replace(/(?<=[0-9]{3})\.[0-9]{1,2}$/, '');
-  const normalized = stripDecimals.includes('.')
-    ? stripDecimals.replace(/\./g, '')
-    : stripDecimals.replace(/,/g, '');
+  const match = withoutCurrency.match(/^(\d{1,3}(?:\.\d{3})+|\d+)(?:,0{1,2})?$/)
+    || withoutCurrency.match(/^(\d{1,3}(?:,\d{3})+|\d+)(?:\.0{1,2})?$/);
+  if (!match) return null;
+  const normalized = match[1].replace(/[.,]/g, '');
   if (!/^[0-9]{3,12}$/.test(normalized)) return null;
   const parsed = Number.parseInt(normalized, 10);
   return Number.isSafeInteger(parsed) && parsed > 0 ? parsed : null;
 }
+
+const rejectedPayment = /\b(?:gagal|ditolak|dibatalkan|batal|tertunda|menunggu|belum|kedaluwarsa|pengembalian|refund(?:ed)?|pending|failed|cancelled|canceled|declined|reversed|expired|unsuccessful|tidak\s+(?:berhasil|diterima|masuk)|keluar|tarik\s+(?:tunai|saldo)|penarikan|transfer\s+ke|terkirim|mengirim|membayar)\b/i;
+const incomingPayment = /\b(?:diterima|terima|menerima|masuk|dibayar|lunas|dari pelanggan|payment received|received payment)\b/i;
 
 export function parseIndonesianAmount(payload) {
   if (payload == null) return null;
   if (typeof payload === 'number') return cleanAmountNumber(payload);
 
   if (typeof payload === 'object') {
-    for (const key of ['amount', 'nominal', 'total', 'gross_amount', 'value']) {
-      if (payload[key] !== undefined && payload[key] !== null) {
-        const direct = cleanAmountNumber(payload[key]);
-        if (direct) return direct;
-      }
-    }
     const textCandidate = [
       payload.title,
       payload.text,
@@ -48,13 +41,21 @@ export function parseIndonesianAmount(payload) {
       payload.notification,
       payload.body
     ].filter((part) => typeof part === 'string' && part.trim()).join(' ');
+    if ((payload.success != null && !/^(?:true|1)$/i.test(String(payload.success).trim())) || rejectedPayment.test(textCandidate)
+      || [payload.status, payload.transaction_status, payload.payment_status].some(s => s != null && !/^(?:success|successful|paid|settled|settlement|completed|berhasil|lunas)$/i.test(String(s).trim()))) return null;
+    for (const key of ['amount', 'nominal', 'total', 'gross_amount', 'value']) {
+      if (payload[key] != null) return cleanAmountNumber(payload[key]);
+    }
     if (textCandidate) return parseIndonesianAmount(textCandidate);
     return null;
   }
 
   if (typeof payload !== 'string') return null;
   const text = payload.replace(/[\u0000-\u001F]+/g, ' ').trim();
-  if (!text) return null;
+  if (!text || rejectedPayment.test(text)) return null;
+  if (!incomingPayment.test(text) && !(/\b(?:qris|pembayaran|transaksi)\b/i.test(text) && /\bberhasil\b/i.test(text))) {
+    return /^(?:Rp\.?|IDR)\s*\d/i.test(text) ? cleanAmountNumber(text) : null;
+  }
 
   const POSITIVE_CUES = /\b(?:diterima|terima|masuk|sebesar|nominal|sejumlah|senilai|pembayaran|transaksi|tagihan|dibayar|bayar|transfer)\b/gi;
   const NEGATIVE_CUES = /\b(?:saldo|sisa|cashback|promo|diskon|potongan|biaya|admin|fee|poin|bonus|hemat|voucher|kupon|maksimal|minimal|limit)\b/gi;
@@ -92,7 +93,7 @@ export function parseIndonesianAmount(payload) {
   };
 
   const candidates = [];
-  const currencyRegex = /(?:Rp\.?|IDR)\s*([0-9]{1,3}(?:[.,][0-9]{3})+|[0-9]+)(?:[.,][0-9]{1,2})?/gi;
+  const currencyRegex = /(?:Rp\.?|IDR)\s*(\d+(?:[.,]\d+)*)/gi;
   let match;
   while ((match = currencyRegex.exec(text)) !== null) {
     const amount = cleanAmountNumber(match[1]);
@@ -101,7 +102,7 @@ export function parseIndonesianAmount(payload) {
     }
   }
 
-  const keywordRegex = /(?:sebesar|nominal|sejumlah|senilai|total|diterima|terima|masuk|pembayaran|transaksi|tagihan)\s+(?:Rp\.?\s*)?([0-9]{1,3}(?:[.,][0-9]{3})+|[0-9]{4,})(?:[.,][0-9]{1,2})?/gi;
+  const keywordRegex = /(?:sebesar|nominal|sejumlah|senilai|total|diterima|terima|masuk|pembayaran|transaksi|tagihan)\s+(\d{1,3}(?:[.,]\d+)+|\d{4,})(?![.,]\d)/gi;
   while ((match = keywordRegex.exec(text)) !== null) {
     const amount = cleanAmountNumber(match[1]);
     if (amount) {
@@ -111,26 +112,28 @@ export function parseIndonesianAmount(payload) {
 
   if (candidates.length === 0) return null;
   candidates.sort((a, b) => (b.score - a.score) || (a.index - b.index));
+  if (candidates[0].score < 0 || candidates.some(c => c.score === candidates[0].score && c.amount !== candidates[0].amount)) return null;
   return candidates[0].amount;
 }
 
-async function kvCommand(kv, command) {
-  const response = await fetch(kv.url.replace(/\/$/, ''), {
-    method: 'POST',
-    headers: {
-      Authorization: `Bearer ${kv.token}`,
-      'Content-Type': 'application/json'
-    },
-    signal: AbortSignal.timeout(4000),
-    body: JSON.stringify(command)
-  });
-  if (!response.ok) throw new Error('KV HTTP failure');
-  return response.json();
+const confirmations = new Map();
+function confirmInRedis(kv, input) {
+  const execute = () => kvCommand(kv, [
+    'EVAL', INVENTORY_SCRIPT, 2, 'atelier_inventory_v1', 'atelier_settings',
+    JSON.stringify({ ...input, seedProducts: INVENTORY_SEED_PRODUCTS })
+  ]);
+  if (!input.reference) return execute();
+  const key = JSON.stringify([kv.url, input]);
+  if (!confirmations.has(key)) {
+    confirmations.set(key, execute().finally(() => confirmations.delete(key)));
+  }
+  return confirmations.get(key);
 }
 
 function sanitizeEvent(entry) {
   return {
     at: Number(entry.at) || Date.now(),
+    durationMs: Number.isSafeInteger(entry.durationMs) && entry.durationMs >= 0 ? entry.durationMs : null,
     status: Number(entry.status) || 0,
     code: String(entry.code || '').slice(0, 40),
     amount: Number.isInteger(entry.amount) && entry.amount > 0 ? entry.amount : null,
@@ -210,7 +213,6 @@ function parseWebhookPayload(rawBody) {
     try {
       return JSON.parse(sanitized);
     } catch {
-      if (parseIndonesianAmount(sanitized)) return { text: sanitized };
       return null;
     }
   }
@@ -254,9 +256,9 @@ function getKVConfig() {
 }
 
 export default async function handler(req, res, { localExecutor } = {}) {
+  const receivedAt = Date.now();
   res.setHeader('Cache-Control', 'no-store');
   res.setHeader('Referrer-Policy', 'no-referrer');
-  res.setHeader('Access-Control-Allow-Origin', '*');
   res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
   res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization, X-Webhook-Secret');
 
@@ -269,6 +271,9 @@ export default async function handler(req, res, { localExecutor } = {}) {
 
   const kv = getKVConfig();
   const useMemoryLog = typeof localExecutor === 'function' || !kv;
+  const logEvent = entry => recordWebhookEvent(kv, {
+    ...entry, at: receivedAt, durationMs: Math.max(0, Date.now() - receivedAt)
+  }, useMemoryLog);
 
   if (req.method === 'GET') {
     const secretConfigured = Boolean(normalizeSecret(process.env.QRIS_WEBHOOK_SECRET));
@@ -291,7 +296,7 @@ export default async function handler(req, res, { localExecutor } = {}) {
     return send(503, { ok: false, code: 'WEBHOOK_NOT_CONFIGURED' });
   }
   if (authStatus !== 0) {
-    await recordWebhookEvent(kv, { status: 401, code: 'UNAUTHORIZED', snippet: 'Secret header tidak cocok' }, useMemoryLog);
+    await logEvent({ status: 401, code: 'UNAUTHORIZED', snippet: 'Secret header tidak cocok' });
     return send(401, { ok: false, code: 'UNAUTHORIZED' });
   }
 
@@ -309,7 +314,7 @@ export default async function handler(req, res, { localExecutor } = {}) {
   }
 
   if (!body || typeof body !== 'object' || Array.isArray(body)) {
-    await recordWebhookEvent(kv, { status: 400, code: 'INVALID_REQUEST', snippet: 'Body bukan JSON valid atau kosong' }, useMemoryLog);
+    await logEvent({ status: 400, code: 'INVALID_REQUEST', snippet: 'Body bukan JSON valid atau kosong' });
     return send(400, { ok: false, code: 'INVALID_REQUEST' });
   }
 
@@ -330,8 +335,9 @@ export default async function handler(req, res, { localExecutor } = {}) {
     ? body.note.trim().slice(0, 200)
     : (textSnippet ? `GoPay Merchant: ${textSnippet}` : 'Verifikasi otomatis GoPay Merchant');
 
-  if (!id && !invoice && !(Number.isInteger(amount) && amount > 0)) {
-    await recordWebhookEvent(kv, { status: 400, code: 'AMOUNT_NOT_FOUND', snippet: textSnippet || 'Teks tanpa nominal Rp' }, useMemoryLog);
+  if (idRaw && !id) return send(400, { ok: false, code: 'INVALID_REQUEST' });
+  if (!(Number.isInteger(amount) && amount > 0)) {
+    await logEvent({ status: 400, code: 'AMOUNT_NOT_FOUND', snippet: textSnippet || 'Teks tanpa nominal Rp' });
     return send(400, { ok: false, code: 'AMOUNT_NOT_FOUND' });
   }
 
@@ -351,7 +357,7 @@ export default async function handler(req, res, { localExecutor } = {}) {
       result = localExecutor(commandInput);
     } else {
       if (!kv) return send(503, { ok: false, code: 'STORAGE_UNAVAILABLE' });
-      const envelope = await kvCommand(kv, ['EVAL', INVENTORY_SCRIPT, 2, 'atelier_inventory_v1', 'atelier_settings', JSON.stringify({ ...commandInput, seedProducts: INVENTORY_SEED_PRODUCTS })]);
+      const envelope = await confirmInRedis(kv, commandInput);
       if (envelope.error || typeof envelope.result !== 'string') throw new Error('KV command failure');
       result = JSON.parse(envelope.result);
     }
@@ -362,22 +368,22 @@ export default async function handler(req, res, { localExecutor } = {}) {
     if (!result.ok) {
       const { status, ...payload } = result;
       const httpStatus = Number.isInteger(status) ? status : 409;
-      await recordWebhookEvent(kv, {
+      await logEvent({
         status: httpStatus,
         code: payload.code || 'REJECTED',
         amount: commandInput.amount,
         snippet: textSnippet
-      }, useMemoryLog);
+      });
       return send(httpStatus, payload);
     }
-    await recordWebhookEvent(kv, {
+    await logEvent({
       status: 200,
       code: 'CONFIRMED',
       amount: result.order?.totals?.total || commandInput.amount,
       orderId: result.order?.id || '',
       invoice: result.order?.invoice || '',
       snippet: textSnippet
-    }, useMemoryLog);
+    });
     return send(200, result);
   } catch {
     return send(503, { ok: false, code: 'STORAGE_UNAVAILABLE' });

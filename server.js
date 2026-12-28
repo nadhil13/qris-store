@@ -133,6 +133,12 @@ export async function handleRequest(req, res) {
       return;
     }
 
+    if (pathname.startsWith('/api/')) {
+      res.setHeader('Cache-Control', 'no-store');
+      res.setHeader('Referrer-Policy', 'no-referrer');
+      res.setHeader('X-Content-Type-Options', 'nosniff');
+      res.setHeader('X-Frame-Options', 'DENY');
+    }
     if (pathname === '/api/inventory' || pathname === '/api/inventory/') {
       adaptServerless(req, res, await parseBody(req));
       await (isLocalDevWithoutKV() ? localInventoryHandler(req, res) : inventoryHandler(req, res));

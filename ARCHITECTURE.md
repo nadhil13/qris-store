@@ -2,16 +2,16 @@
 
 ## Scope
 
-Atelier Nusantara adalah aplikasi web statis. Browser memuat `index.html`, stylesheet, module JavaScript, library vendor, dan service worker. Tidak ada server aplikasi di repository ini.
+Browser memuat halaman toko, stylesheet, modul JavaScript, pustaka lokal dan service worker. `server.js` melayani pengembangan lokal. Handler Node di `api/` menggunakan Redis REST untuk data produksi.
 
 ## Runtime flow
 
 1. Browser membuka `index.html` melalui HTTP.
 2. `scripts/app.js` memuat katalog default, membaca state browser, lalu merender storefront.
 3. Pengguna menambah produk ke keranjang dan mengisi data checkout.
-4. `scripts/qris.js` memproses payload QRIS di browser untuk kebutuhan demo.
-5. Pesanan demo disimpan ke `localStorage` dan dapat dilihat dari workspace admin.
-6. Tab lain menerima perubahan melalui `BroadcastChannel`, dengan event `storage` sebagai fallback.
+4. Server menghitung nominal dan menahan stok. `scripts/qris.js` membuat QR dari snapshot pesanan.
+5. Konfirmasi admin atau notifikasi yang cocok di `api/qris-webhook.js` memperbarui status pesanan di inventori.
+6. Layar pembayaran memeriksa API dan membuka struk saat menerima status lunas atau tahap pemenuhan berikutnya. Tab lain menerima sinyal melalui `BroadcastChannel` atau event `storage`.
 
 ## Boundaries
 
@@ -24,9 +24,7 @@ Atelier Nusantara adalah aplikasi web statis. Browser memuat `index.html`, style
 
 ## State and persistence
 
-State utama berada pada object browser di `scripts/app.js`. Data yang bertahan antar reload memakai `localStorage`, termasuk keranjang, order aktif, order admin, konfigurasi QRIS, konfigurasi toko, produk custom, dan sesi admin demo.
-
-Data tersebut hanya berlaku pada origin dan browser yang menyimpannya. Membersihkan storage dapat menghapus data. Jika JSON malformed atau bentuk data tidak sesuai, aplikasi membaca fallback per domain, sehingga domain yang rusak dapat kembali ke default atau kehilangan perubahan lokal sementara domain lain tetap berjalan. Aplikasi tidak memiliki conflict resolution, audit log, multi-user access, atau backup server.
+Server menentukan harga, stok, tenggat dan status pesanan. Keranjang, kapabilitas reservasi, pesanan pembeli, dan salinan pengaturan tersimpan di browser. Token dan daftar pesanan admin berada di memori halaman. Tanpa KV, adaptor pengembangan memakai penyimpanan sementara. Lihat [API](API.md) untuk kontrak dan [deployment](DEPLOYMENT.md) untuk batas operasional.
 
 ## Realtime browser
 

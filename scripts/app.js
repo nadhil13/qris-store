@@ -192,10 +192,8 @@ function requireWhatsApp() {
 
 function canCheckout() {
   const products = getProducts();
-  const invalidLine = state.cart.find((line) => {
-    const product = products.find((p) => p.id === line.productId);
-    return !isPurchasable(product) || productQty(state.cart, line.productId) > maxQty(product);
-  });
+  const invalidLine = resolveLines(state.cart, products).find((line) =>
+    !line.available || productQty(state.cart, line.productId) > maxQty(line.product));
   if (invalidLine) {
     showToast('Stok berubah. Sesuaikan atau hapus item keranjang sebelum melanjutkan.');
     updateCartUI();
@@ -363,6 +361,11 @@ export function showToast(message, { duration = 3200 } = {}) {
   }, duration);
 }
 
+function dismissToast() {
+  clearTimeout(showToast.timer);
+  document.getElementById('toast-notification')?.classList?.remove('show');
+}
+
 function handleCategoryTabSelect(btn) {
   if (!btn) return;
   sfx.playClick();
@@ -502,7 +505,7 @@ export function syncFeaturedShowcase(products = getProducts()) {
   const firstVariant = variants[0]?.label || '';
   const activeVariantObj = variants.find((v) => v.label === selectedStoryVariant) || variants[0] || null;
   selectedStoryVariant = activeVariantObj ? activeVariantObj.label : '';
-  const effectivePrice = Math.max(0, Number(featured.price || 0) + Number(activeVariantObj?.priceDelta || 0));
+  const effectivePrice = unitPrice(featured, selectedStoryVariant);
 
   const heroQuickBtn = document.getElementById('hero-showcase-quick-btn');
   if (heroQuickBtn) {
@@ -585,7 +588,7 @@ export function syncFeaturedShowcase(products = getProducts()) {
   if (chipsWrap) {
     if (variants.length > 0) {
       chipsWrap.hidden = false;
-      const chipSig = `${featured.id}|${variants.map((v) => `${v.label}:${v.priceDelta || 0}`).join(',')}|${selectedStoryVariant}`;
+      const chipSig = `${featured.id}|${variants.map((v) => `${v.label}:${v.delta || 0}`).join(',')}|${selectedStoryVariant}`;
       if (chipsWrap.dataset?.signature !== chipSig) {
         if (chipsWrap.dataset) chipsWrap.dataset.signature = chipSig;
         chipsWrap.innerHTML = variants.map((v) => {
@@ -723,6 +726,7 @@ export function renderCatalog() {
   lastRenderedCatalogHtml = nextHtml;
 
   if (list.length === 0) {
+    clearCatalogBatchTriggers();
     if (countChanged) scheduleScrollTriggerRefresh();
     return;
   }
@@ -730,8 +734,9 @@ export function renderCatalog() {
   if (filterChanged) {
     animateCatalogCards(grid);
     scheduleScrollTriggerRefresh();
-  } else if (countChanged) {
-    scheduleScrollTriggerRefresh();
+  } else if (gsapReady) {
+    bindCatalogCardBatch(window.gsap, window.ScrollTrigger, grid, true);
+    if (countChanged) scheduleScrollTriggerRefresh();
   }
 }
 
@@ -779,7 +784,7 @@ export function openQuickView(productId, preferredVariant = '') {
         const delta = v.delta ? ` (+${formatIDR(v.delta)})` : '';
         const active = v.label === state.selectedQuickViewVariant ? 'active' : '';
         return `
-          <button type="button" class="variant-pill-label ${active}" data-action="select-variant" data-variant="${escapeHTML(v.label)}">
+          <button type="button" class="variant-pill-label ${active}" aria-pressed="${Boolean(active)}" data-action="select-variant" data-variant="${escapeHTML(v.label)}">
             <span>${escapeHTML(v.label)}${delta}</span>
           </button>
         `;
@@ -803,8 +808,10 @@ export function closeQuickView() {
 export function selectVariantOption(optionVal, element) {
   state.selectedQuickViewVariant = optionVal;
   sfx.playClick();
-  document.querySelectorAll('.variant-pill-label').forEach((el) => el.classList.remove('active'));
-  if (element) element.classList.add('active');
+  document.querySelectorAll('.variant-pill-label').forEach((el) => {
+    el.classList.toggle('active', el === element);
+    el.setAttribute('aria-pressed', String(el === element));
+  });
 
   const product = getProduct(state.activeQuickViewId);
   const priceEl = document.getElementById('qv-price');
@@ -863,10 +870,18 @@ export function addToCart(productId, variantLabel = '') {
 
 export function updateQuantity(lineKeyToUpdate, newQty) {
   sfx.playClick();
+  const focused = document.activeElement;
+  const group = focused?.closest?.('#drawer-items, #product-grid');
   state.cart = setLineQty(state.cart, lineKeyToUpdate, newQty, getProducts());
   saveCart(state.cart);
   updateCartUI();
   renderCatalog();
+  if (group && !focused.isConnected) {
+    const controls = Array.from(group.querySelectorAll('[data-action="update-qty"]'));
+    const next = controls.find(btn => btn.dataset.lineKey === lineKeyToUpdate
+      && btn.getAttribute('aria-label') === focused.getAttribute('aria-label'));
+    (next || controls[0] || document.querySelector('#cart-drawer .drawer-close'))?.focus?.({preventScroll:true});
+  }
 }
 
 export async function promptNote(targetLineKey) {
@@ -1049,14 +1064,21 @@ function renderShippingOptions(settings, totals, activeShipping, availableShippi
   if (addressEl) {
     const pickup = activeShipping?.id === 'pickup';
     addressEl.hidden = noCourierOnly;
-    addressEl.placeholder = pickup ? 'Catatan pengambilan di toko (opsional)' : 'Alamat pengantaran lengkap';
+    addressEl.placeholder = pickup ? 'Catatan ambil (opsional)' : 'Alamat pengantaran';
     addressEl.setAttribute('aria-label', addressEl.placeholder);
   }
   if (!grid || noCourierOnly) return;
 
   const list = availableShipping.length ? availableShipping : settings.shipping;
-  const signature = JSON.stringify(list) + state.activeShippingId;
-  if (grid.dataset.signature === signature) return;
+  const signature = JSON.stringify(list);
+  if (grid.dataset.signature === signature) {
+    grid.querySelectorAll?.('[data-shipping-id]').forEach(btn => {
+      const selected = btn.dataset.shippingId === state.activeShippingId;
+      btn.classList.toggle('active', selected);
+      btn.setAttribute('aria-pressed', String(selected));
+    });
+    return;
+  }
   grid.dataset.signature = signature;
   grid.innerHTML = list.map((s) => `
     <button type="button" class="shipping-method-card ${s.id === state.activeShippingId ? 'active' : ''}" data-action="select-shipping" data-shipping-id="${escapeHTML(s.id)}"
@@ -1184,6 +1206,9 @@ export function updateCartUI() {
   if (whatsappCheckout) whatsappCheckout.disabled = checkoutPending || (!getPendingReservation() && (totals.itemCount === 0 || settings.store.isOpen === false));
 
   if (!drawerItems) return;
+  const cartSignature = JSON.stringify(lines);
+  if (drawerItems._cartSignature === cartSignature && drawerItems.innerHTML) return;
+  drawerItems._cartSignature = cartSignature;
 
   if (lines.length === 0) {
     drawerItems.innerHTML = `
@@ -1195,8 +1220,16 @@ export function updateCartUI() {
     return;
   }
 
-  drawerItems.innerHTML = lines.map((item) => `
-    <div class="cart-item ${!item.available ? 'cart-item-unavailable' : ''}">
+  drawerItems.innerHTML = lines.map((item) => !item.available ? `
+    <div class="cart-item cart-item-unavailable">
+      <div class="cart-item-info">
+        <h4>${escapeHTML(item.name)} ${escapeHTML(item.variant || '')} (×${item.qty})</h4>
+        <span>Tidak tersedia. Hapus untuk melanjutkan.</span>
+      </div>
+      <button type="button" class="btn-secondary" data-action="update-qty" data-line-key="${escapeHTML(item.key)}" data-qty="0">Hapus</button>
+    </div>
+  ` : `
+    <div class="cart-item">
       <div class="cart-item-thumb">
         <img src="${escapeHTML(item.image)}" alt="${escapeHTML(item.name)}" width="64" height="64" style="aspect-ratio: 1/1; object-fit: cover;" />
       </div>
@@ -1220,6 +1253,7 @@ export function updateCartUI() {
 }
 
 export function openCartDrawer() {
+  dismissToast();
   sfx.playClick();
   updateCartUI();
   setActiveMobileNav('mob-nav-cart');
@@ -1243,7 +1277,14 @@ function setCheckoutPending(value) {
   updateCartUI();
   for (const id of ['btn-checkout', 'btn-checkout-whatsapp']) {
     const button = document.getElementById(id);
-    if (button) { button.disabled ||= value; button.setAttribute('aria-busy', String(value)); }
+    if (!button) continue;
+    button.disabled ||= value;
+    button.setAttribute('aria-busy', String(value));
+    const label = button.querySelector?.('span');
+    if (label) {
+      if (value) label.dataset.original = label.textContent;
+      label.textContent = value ? 'Menyiapkan pesanan…' : label.dataset.original;
+    }
   }
 }
 async function reserveCheckout(method, activeShipping) {
@@ -1276,7 +1317,6 @@ export async function openCheckoutModal(existingOrderId = null) {
     return;
   }
   let newOrder;
-  const settingsSync = syncSettingsWithCloud().catch(() => null);
   setCheckoutPending(true);
   try {
     if (existingOrderId) {
@@ -1289,22 +1329,19 @@ export async function openCheckoutModal(existingOrderId = null) {
   }
   catch (error) { showToast(formatInventoryError(error)); return; }
   finally { setCheckoutPending(false); }
-  const alreadyExpiredOrCancelled = newOrder.status === STATUS.EXPIRED
-    || newOrder.status === STATUS.CANCELLED
-    || (newOrder.status === STATUS.AWAITING && remainingMs(newOrder, getServerNow()) <= 0);
+  if (isPaidStatus(newOrder.status)) {
+    closeCartDrawer();
+    handlePaymentCompleted(newOrder);
+    return;
+  }
   if (!existingOrderId && (newOrder.status !== STATUS.AWAITING || remainingMs(newOrder, getServerNow()) <= 0)) {
     showToast(`Reservasi berstatus ${statusLabel(newOrder.status, newOrder)}. Tidak ada tagihan baru dibuat.`);
     return;
   }
-  if (existingOrderId && isPaidStatus(newOrder.status)) {
-    showToast(`Pesanan berstatus ${statusLabel(newOrder.status, newOrder)}. Tidak perlu pembayaran ulang.`);
-    return;
-  }
-  if (alreadyExpiredOrCancelled && newOrder.status === STATUS.AWAITING && !isInventoryOrder(newOrder)) {
+  if (newOrder.status === STATUS.AWAITING && !isInventoryOrder(newOrder) && remainingMs(newOrder, getServerNow()) <= 0) {
     sweepExpiredOrders(getServerNow());
     newOrder = getOrder(newOrder.id) || newOrder;
   }
-  await Promise.race([settingsSync, new Promise((resolve) => setTimeout(resolve, 400))]);
 
   const adminDash = document.getElementById('admin-dashboard-modal-backdrop');
   overlays().close(adminDash);
@@ -1319,9 +1356,12 @@ export async function openCheckoutModal(existingOrderId = null) {
   state.activeCheckoutOrderId = newOrder.id;
   state.activeOrder = newOrder;
 
-  // Open modal immediately so buyer always sees the payment modal without delay
+  dismissToast();
   const modal = document.getElementById('payment-modal-backdrop');
+  if (state.activePayTab === 'view-va') document.querySelector('.payment-tabs [data-target="view-qris"]')?.click?.();
   overlays().open(modal, closeCheckoutModal);
+  const content = modal?.querySelector?.('.payment-content');
+  if (content) content.scrollTop = 0;
 
   try {
     renderCheckoutView(newOrder);
@@ -1330,26 +1370,27 @@ export async function openCheckoutModal(existingOrderId = null) {
   }
 
   stopActiveOrderWatch();
+  if (newOrder.status !== STATUS.AWAITING) return;
+  let verifying = false;
   try {
     state.activeOrderStopWatch = watchOrder(newOrder.id, {
       onTick: (msRemaining, currentOrder) => {
         const clockEl = document.getElementById('payment-countdown-clock');
-        const expiredNow = msRemaining <= 0;
-        if (clockEl) clockEl.textContent = expiredNow ? '00:00 (Batal Otomatis)' : formatCountdown(msRemaining);
-        if (expiredNow) {
-          const polling = document.querySelector('.polling-indicator');
-          if (polling) polling.style.display = 'none';
-          const banner = document.getElementById('payment-expired-banner');
-          if (banner && banner.style.display !== 'block') {
-            renderPaymentTerminationBanner(banner, 'expired');
-            banner.style.display = 'block';
-            updateOrderTrackerDockUI();
-            renderCatalog();
-          }
+        if (clockEl) clockEl.textContent = msRemaining <= 0 ? '00:00' : formatCountdown(msRemaining);
+        if (msRemaining <= 0 && !verifying) {
+          verifying = true;
+          disablePaymentCode('Waktu bayar habis. Menunggu status akhir dari toko.');
+        } else if (msRemaining > 0 && verifying) {
+          verifying = false;
+          renderCheckoutView(currentOrder);
         }
       },
-      onUpdate: (updatedOrder, previousOrder) => {
-        if (updatedOrder.status === STATUS.PAID) {
+      onConnectionChange: (online) => {
+        const label = document.getElementById('qris-polling-label');
+        if (label) label.textContent = online ? waitingForPayment : 'Koneksi terputus. Kami akan mengecek lagi. Jika sudah membayar, jangan bayar ulang.';
+      },
+      onUpdate: (updatedOrder) => {
+        if (isPaidStatus(updatedOrder.status)) {
           handlePaymentCompleted(updatedOrder);
         } else if (updatedOrder.status === STATUS.EXPIRED) {
           handlePaymentExpired(updatedOrder);
@@ -1358,9 +1399,11 @@ export async function openCheckoutModal(existingOrderId = null) {
         }
       },
       onError: () => {
+        stopActiveOrderWatch();
+        disablePaymentCode('Pesanan tidak ditemukan. Jika sudah membayar, hubungi toko dengan nomor invoice ini.');
         const polling = document.querySelector('.polling-indicator');
         if (polling) polling.style.display = 'none';
-        showToast('Pesanan ini sudah kedaluwarsa atau dihapus dari server. Silakan buat pesanan baru.');
+        showToast('Status pesanan tidak tersedia. Hubungi toko sebelum membayar lagi.');
       }
     });
   } catch (err) {
@@ -1392,12 +1435,22 @@ function renderPaymentTerminationBanner(banner, mode) {
   }
 }
 
+const waitingForPayment = 'Menunggu konfirmasi pembayaran. Status diperbarui otomatis.';
+
+function disablePaymentCode(message) {
+  hideWhatsAppLink('payment-whatsapp-link');
+  state.activeCheckoutPayload = '';
+  const qr = document.getElementById('qris-svg-container');
+  if (qr) qr.textContent = message;
+  const download = document.getElementById('btn-download-qris');
+  if (download) download.disabled = true;
+  const helper = document.querySelector('.qris-phone-helper-card');
+  if (helper) helper.hidden = true;
+}
+
 function renderCheckoutView(order) {
+  hideWhatsAppLink('payment-whatsapp-link');
   const settings = getSettings();
-  let rawStatic;
-  try { rawStatic = paymentStaticPayload(order, settings.qris.payload || DEMO_STATIC_QRIS); }
-  catch (error) { showPaymentSnapshotError(error); return; }
-  const desc = describeQRIS(rawStatic);
 
   const amountEl = document.getElementById('qris-amount-number');
   const uniqueBadgeEl = document.getElementById('qris-unique-badge');
@@ -1410,20 +1463,22 @@ function renderCheckoutView(order) {
   const clockEl = document.getElementById('payment-countdown-clock');
   const msLeft = remainingMs(order, getServerNow());
   const cancelled = order.status === STATUS.CANCELLED;
-  const expired = !cancelled && (msLeft <= 0 || order.status === STATUS.EXPIRED);
+  const expired = order.status === STATUS.EXPIRED || (!isInventoryOrder(order) && !cancelled && msLeft <= 0);
 
   if (banner) {
     renderPaymentTerminationBanner(banner, cancelled ? 'cancelled' : 'expired');
     banner.style.display = (cancelled || expired) ? 'block' : 'none';
   }
   if (polling) polling.style.display = (cancelled || expired) ? 'none' : 'flex';
+  const label = document.getElementById('qris-polling-label');
+  if (label) label.textContent = waitingForPayment;
   if (clockEl) clockEl.textContent = cancelled ? 'Dibatalkan' : (expired ? '00:00 (Batal Otomatis)' : formatCountdown(msLeft));
 
   if (amountEl) amountEl.textContent = formatIDR(order.totals.total);
   if (uniqueBadgeEl) {
     const code = Number(order.totals?.uniqueCode || 0);
     if (code > 0) {
-      uniqueBadgeEl.textContent = `Sudah termasuk kode unik +Rp ${code} (verifikasi otomatis)`;
+      uniqueBadgeEl.textContent = `Termasuk kode unik Rp ${code}. Bayar sesuai total di atas.`;
       uniqueBadgeEl.hidden = false;
     } else {
       uniqueBadgeEl.textContent = '';
@@ -1431,6 +1486,16 @@ function renderCheckoutView(order) {
     }
   }
   if (invoiceEl) invoiceEl.textContent = order.invoice;
+  if (merchantEl) merchantEl.textContent = '';
+  if (nmidEl) nmidEl.textContent = '';
+  if (cancelled || expired || msLeft <= 0 || order.status !== STATUS.AWAITING) {
+    disablePaymentCode('Kode QRIS tidak bisa digunakan lagi.');
+    return;
+  }
+  let rawStatic;
+  try { rawStatic = paymentStaticPayload(order, settings.qris.payload || DEMO_STATIC_QRIS); }
+  catch (error) { showPaymentSnapshotError(error); return; }
+  const desc = describeQRIS(rawStatic);
   if (merchantEl) merchantEl.textContent = desc.merchantName || settings.store.name;
   if (nmidEl) nmidEl.textContent = [desc.nmid ? `NMID: ${desc.nmid}` : '', desc.city].filter(Boolean).join(' · ');
   if (vaEl) {
@@ -1441,15 +1506,17 @@ function renderCheckoutView(order) {
 }
 
 function showPaymentSnapshotError(error) {
-  state.activeCheckoutPayload = '';
-  const qr = document.getElementById('qris-svg-container');
-  if (qr) { qr.innerHTML = ''; qr.textContent = error.message; }
+  disablePaymentCode(error.message);
   showToast(error.message);
 }
 
 export function switchQRISDisplayMode(mode = 'dynamic', explicitOrder = null) {
   state.currentQRISDisplayMode = 'dynamic';
   const order = explicitOrder || (state.activeCheckoutOrderId ? getOrder(state.activeCheckoutOrderId) : null) || state.activeOrder;
+  if (order && ((order.status && order.status !== STATUS.AWAITING) || (order.expiresAt != null && remainingMs(order, getServerNow()) <= 0))) {
+    disablePaymentCode('Kode QRIS tidak bisa digunakan lagi.');
+    return;
+  }
   const settings = getSettings();
   let rawStatic;
   try { rawStatic = paymentStaticPayload(order, settings.qris.payload || DEMO_STATIC_QRIS); }
@@ -1463,7 +1530,7 @@ export function switchQRISDisplayMode(mode = 'dynamic', explicitOrder = null) {
 
   const amountLabelEl = document.getElementById('qris-amount-label');
   const qrContainer = document.getElementById('qris-svg-container');
-  if (amountLabelEl) amountLabelEl.textContent = 'Total Tagihan Otomatis (Terkunci di HP):';
+  if (amountLabelEl) amountLabelEl.textContent = 'Total yang harus dibayar';
 
   let payload = rawStatic;
   try {
@@ -1476,6 +1543,10 @@ export function switchQRISDisplayMode(mode = 'dynamic', explicitOrder = null) {
   }
 
   state.activeCheckoutPayload = payload;
+  const download = document.getElementById('btn-download-qris');
+  if (download) download.disabled = false;
+  const helper = document.querySelector('.qris-phone-helper-card');
+  if (helper) helper.hidden = false;
 
   if (qrContainer) {
     try {
@@ -1498,10 +1569,13 @@ export function switchQRISDisplayMode(mode = 'dynamic', explicitOrder = null) {
 }
 
 export function downloadQRISImage() {
-  if (isInventoryOrder(getOrder(state.activeCheckoutOrderId)) && !state.activeCheckoutPayload) { showToast('Snapshot QRIS pesanan belum tersedia.'); return; }
+  const order = getOrder(state.activeCheckoutOrderId);
+  if (!order || !state.activeCheckoutPayload || order.status !== STATUS.AWAITING || remainingMs(order, getServerNow()) <= 0) {
+    showToast('Kode QRIS tidak tersedia. Periksa status pesanan.');
+    return;
+  }
   sfx.playClick();
-  const payload = state.activeCheckoutPayload || getSettings().qris.payload || DEMO_STATIC_QRIS;
-  const order = getOrder(state.activeCheckoutOrderId) || { invoice: 'INV-AN', totals: { total: 0 } };
+  const payload = state.activeCheckoutPayload;
   const desc = describeQRIS(payload);
 
   const canvas = document.createElement('canvas');
@@ -1604,31 +1678,45 @@ export function downloadQRISImage() {
 }
 
 function handlePaymentCompleted(order) {
-  stopActiveOrderWatch();
   closeCheckoutModal();
-  sfx.playCashChime();
+  dismissToast();
   triggerPaymentAlert(order);
 
-  // Clear cart & applied voucher after payment
-  state.cart = [];
-  state.activeVoucherCode = '';
-  state.voucherDiscountPercent = 0;
-  const voucherInput = document.getElementById('voucher-input');
-  if (voucherInput) voucherInput.value = '';
+  removeOrderedItems(order);
+  updateOrderTrackerDockUI();
+  openReceipt(order);
+}
+
+function removeOrderedItems(order) {
+  const before = state.cart;
+  state.cart = state.cart.flatMap(line => {
+    const paid = order.items.find(item => item.productId === line.productId && (item.variant || '') === (line.variant || '') && (item.note || '') === (line.note || ''));
+    if (!paid) return [line];
+    return line.qty > paid.qty ? [{ ...line, qty: line.qty - paid.qty }] : [];
+  });
+  if (state.cart.length === before.length && state.cart.every((line, i) => line === before[i])) return;
+  if (!state.cart.length || order.voucherCode === state.activeVoucherCode) {
+    state.activeVoucherCode = '';
+    state.voucherDiscountPercent = 0;
+    const voucherInput = document.getElementById('voucher-input');
+    if (voucherInput) voucherInput.value = '';
+  }
   saveCart(state.cart);
   updateCartUI();
   renderCatalog();
-  updateOrderTrackerDockUI();
+}
 
-  // Populate and open receipt modal
+function openReceipt(order) {
   renderReceiptModal(order);
   const receiptModal = document.getElementById('receipt-modal-backdrop');
-  overlays().open(receiptModal, closeReceiptModal);
-  showToast('Pembayaran dikonfirmasi oleh toko.');
+  const card = receiptModal?.querySelector?.('.receipt-card');
+  if (card) card.scrollTop = 0;
+  overlays().open(receiptModal, closeReceiptModal, { initialFocus: card });
 }
 
 function handlePaymentExpired(order) {
   stopActiveOrderWatch();
+  disablePaymentCode('Waktu pembayaran sudah habis.');
   const clockEl = document.getElementById('payment-countdown-clock');
   if (clockEl) clockEl.textContent = '00:00 (Batal Otomatis)';
   const banner = document.getElementById('payment-expired-banner');
@@ -1644,6 +1732,7 @@ function handlePaymentExpired(order) {
 
 function handlePaymentCancelled(order) {
   stopActiveOrderWatch();
+  disablePaymentCode('Pesanan dibatalkan.');
   const clockEl = document.getElementById('payment-countdown-clock');
   if (clockEl) clockEl.textContent = 'Dibatalkan';
   const banner = document.getElementById('payment-expired-banner');
@@ -1666,6 +1755,9 @@ export function closeCheckoutModal() {
   const modal = document.getElementById('payment-modal-backdrop');
   overlays().close(modal);
   stopActiveOrderWatch();
+  state.activeCheckoutOrderId = null;
+  state.activeOrder = null;
+  state.activeCheckoutPayload = '';
 }
 
 function paymentMethodLabel(order, desc) {
@@ -1684,6 +1776,7 @@ function formatPhoneDisplay(raw) {
 }
 
 export function renderReceiptModal(order) {
+  hideWhatsAppLink('receipt-whatsapp-link');
   state.activeReceiptOrderId = order.id || null;
   const settings = getSettings();
   const receiptPayload = order?.payment?.payload || settings.qris.payload || DEMO_STATIC_QRIS;
@@ -1720,11 +1813,19 @@ export function renderReceiptModal(order) {
   if (receiptShippingName) receiptShippingName.textContent = order.shipping?.name || 'Ambil di Tempat';
 
   if (receiptItemsList) {
+    const extras = [
+      ['Diskon', order.totals.discount, '-'],
+      ['Ongkos kirim', order.totals.shippingCost],
+      ['Kemasan', order.totals.packaging],
+      ['Kode unik', order.totals.uniqueCode]
+    ].filter(([, amount]) => amount > 0);
     receiptItemsList.innerHTML = order.items.map((i) => `
       <div class="receipt-slip-row">
         <span>${escapeHTML(i.name)} ${i.variant ? `(${escapeHTML(i.variant)})` : ''} (x${i.qty})</span>
         <span>${formatIDR(i.unitPrice * i.qty)}</span>
       </div>
+    `).join('') + extras.map(([label, amount, sign = '']) => `
+      <div class="receipt-slip-row"><span>${label}</span><span>${sign}${formatIDR(amount)}</span></div>
     `).join('');
   }
 }
@@ -1732,7 +1833,6 @@ export function renderReceiptModal(order) {
 export function closeReceiptModal() {
   const receiptModal = document.getElementById('receipt-modal-backdrop');
   overlays().close(receiptModal);
-  showToast('Pesanan aktif. Anda dapat memantau prosesnya di dock bawah.');
 }
 
 function buildWhatsAppOrderMessage(order, settings) {
@@ -1769,6 +1869,7 @@ function buildWhatsAppOrderMessage(order, settings) {
   if (Number(order.totals?.packaging || 0) > 0) {
     lines.push(`Kemasan: ${formatIDR(order.totals.packaging)}`);
   }
+  if (order.totals?.uniqueCode > 0) lines.push(`Kode unik: ${formatIDR(order.totals.uniqueCode)}`);
   lines.push(`*TOTAL: ${formatIDR(order.totals?.total || 0)}*`);
   if (order.status === STATUS.AWAITING) {
     const methodLabel = order.payment?.method === 'whatsapp'
@@ -1819,9 +1920,9 @@ export async function checkoutViaWhatsApp(existingOrderId = null) {
   const waNum = configuredWhatsApp(settings.store.whatsapp);
   const url = `https://wa.me/${waNum}?text=${encodeURIComponent(msg)}`;
   const fallback = document.getElementById('checkout-whatsapp-link');
-  if (fallback) { fallback.href = url; fallback.hidden = false; }
   let launched = false;
   try { if (popup && !popup.closed) { popup.location.href = url; launched = true; } } catch { popup?.close(); }
+  if (fallback) { fallback.href = url; fallback.hidden = launched; }
   if (!launched) {
     const drawer = document.getElementById('cart-drawer');
     if (drawer && !drawer.classList?.contains?.('open')) {
@@ -1833,15 +1934,35 @@ export async function checkoutViaWhatsApp(existingOrderId = null) {
     return;
   }
 
-  state.cart = [];
-  state.activeVoucherCode = '';
-  state.voucherDiscountPercent = 0;
-  saveCart(state.cart);
-  updateCartUI();
-  renderCatalog();
+  if (!existingOrderId) removeOrderedItems(newOrder);
   closeCartDrawer();
   updateOrderTrackerDockUI();
   showToast(`WhatsApp dibuka untuk pesanan ${newOrder.invoice}. Ketuk Kirim di WhatsApp; pengiriman pesan belum dikonfirmasi.`, { duration: 5000 });
+}
+
+function hideWhatsAppLink(id) {
+  const link = document.getElementById(id);
+  if (link) {
+    link.hidden = true;
+    link.removeAttribute?.('href');
+  }
+}
+
+function openWhatsAppMessage(number, message, linkId) {
+  const url = `https://wa.me/${number}?text=${encodeURIComponent(message)}`;
+  let popup = null;
+  try { popup = window.open(url, '_blank'); } catch { }
+  if (popup) {
+    popup.opener = null;
+    hideWhatsAppLink(linkId);
+    return;
+  }
+  const link = document.getElementById(linkId);
+  if (link) {
+    link.href = url;
+    link.hidden = false;
+    link.focus?.();
+  }
 }
 
 export function sendOrderToWhatsApp() {
@@ -1855,14 +1976,7 @@ export function sendOrderToWhatsApp() {
   if (!waNum) return;
   const settings = getSettings();
   const msg = buildWhatsAppOrderMessage(order, settings);
-  const url = `https://wa.me/${waNum}?text=${encodeURIComponent(msg)}`;
-  const popup = window.open(url, '_blank');
-  if (popup) popup.opener = null;
-  else {
-    const fallback = document.getElementById('checkout-whatsapp-link');
-    if (fallback) { fallback.href = url; fallback.hidden = false; }
-    showToast('Popup WhatsApp diblokir. Gunakan tombol WhatsApp di keranjang atau buka WhatsApp Anda.');
-  }
+  openWhatsAppMessage(waNum, msg, 'payment-whatsapp-link');
 }
 
 export function shareReceiptWhatsApp() {
@@ -1872,14 +1986,14 @@ export function shareReceiptWhatsApp() {
     return;
   }
   const settings = getSettings();
-  let msg = `*STRUK RESMI PEMBAYARAN: ATELIER NUSANTARA*\n`;
+  let msg = `*STRUK PEMBAYARAN ${(settings.store.name || 'Atelier Nusantara').toUpperCase()}*\n`;
   msg += `No. Invoice: ${order.invoice}\n`;
   msg += `Status: ${statusLabel(order.status)}\n`;
   msg += `Total: ${formatIDR(order.totals.total)}\n`;
   msg += `Terima kasih atas pesanan Anda!`;
   const waNum = requireWhatsApp();
   if (!waNum) return;
-  window.open(`https://wa.me/${waNum}?text=${encodeURIComponent(msg)}`, '_blank');
+  openWhatsAppMessage(waNum, msg, 'receipt-whatsapp-link');
 }
 
 export function printThermalReceipt() {
@@ -1920,6 +2034,13 @@ export async function openOrderTrackerModal() {
   state.activeTrackerOrderId = active.id;
   sfx.playClick();
   const modal = document.getElementById('order-tracker-modal-backdrop');
+  renderOrderTracker(active);
+  overlays().open(modal, closeOrderTrackerModal);
+}
+
+function renderOrderTracker(active) {
+  const receiptButton = document.getElementById('tracker-receipt-btn');
+  if (receiptButton) receiptButton.hidden = !isPaidStatus(active.status);
   const invoiceEl = document.getElementById('tracker-invoice');
   const timelineEl = document.getElementById('tracker-timeline');
 
@@ -1969,7 +2090,6 @@ export async function openOrderTrackerModal() {
     }
   }
 
-  overlays().open(modal, closeOrderTrackerModal);
 }
 
 export function closeOrderTrackerModal() {
@@ -2058,7 +2178,7 @@ export async function ensureAdminUI() {
     const basePath = metaUrl.split("?")[0];
     const query = metaUrl.includes("?") ? `?${metaUrl.split("?")[1]}` : "";
     const target = basePath.endsWith(".min.js")
-      ? "./admin-ui.min.js?v=20261116-v32"
+      ? "./admin-ui.min.js?v=20261228-v34"
       : `./admin-ui.js${query}`;
     adminModulePromise = import(target).then((mod) => {
       adminModule = mod;
@@ -2075,7 +2195,7 @@ export async function ensureAdminUI() {
 
 function withAdminSync(fnName, ...args) {
   if (adminModule && typeof adminModule[fnName] === "function") return adminModule[fnName](...args);
-  ensureAdminUI().then((m) => m[fnName]?.(...args)).catch(() => {});
+  ensureAdminUI().then((m) => m[fnName]?.(...args)).catch(() => { });
   return undefined;
 }
 
@@ -2160,17 +2280,14 @@ export function switchMobileTab(target = 'katalog') {
   }
   setActiveMobileNav('mob-nav-katalog');
   const catalogEl = document.getElementById('katalog');
-  if (catalogEl) catalogEl.scrollIntoView({ behavior: 'smooth' });
+  if (catalogEl) catalogEl.scrollIntoView({ behavior: isReducedMotion() ? 'instant' : 'smooth' });
 }
 
 export function focusMobileSearch() {
   setActiveMobileNav('mob-nav-search');
-  const catalogEl = document.getElementById('katalog');
-  if (catalogEl) catalogEl.scrollIntoView({ behavior: 'smooth' });
   const searchInput = document.getElementById('search-input');
-  if (searchInput) {
-    setTimeout(() => searchInput.focus(), 350);
-  }
+  searchInput?.focus?.({preventScroll:true});
+  document.getElementById('katalog')?.scrollIntoView?.({ behavior: isReducedMotion() ? 'instant' : 'smooth' });
 }
 
 export function initEventBindings() {
@@ -2334,6 +2451,12 @@ export function initEventBindings() {
       shareReceiptWhatsApp();
     } else if (action === 'closeReceiptModal') {
       closeReceiptModal();
+    } else if (action === 'viewReceipt') {
+      const order = getOrder(state.activeTrackerOrderId);
+      if (order && isPaidStatus(order.status)) {
+        closeOrderTrackerModal();
+        openReceipt(order);
+      }
     } else if (action === 'closeQuickView') {
       closeQuickView();
     } else if (action === 'addQuickViewToCart') {
@@ -2461,6 +2584,10 @@ export function initRealtimeSync() {
       } else if (change.domain === 'orders') {
         updateCartUI();
         updateOrderTrackerDockUI();
+        if (state.activeTrackerOrderId) {
+          const tracked = getOrder(state.activeTrackerOrderId);
+          if (tracked) renderOrderTracker(tracked);
+        }
         if (state.adminAuthenticated) {
           if (change.remote && change.type !== 'admin-inventory') {
             listInventoryOrders().then(() => refreshAdminDashboard()).catch(() => { });
@@ -2474,13 +2601,13 @@ export function initRealtimeSync() {
         updateCartUI();
         if ((change.type === 'qris' || change.type === 'cloud-sync') && state.activeCheckoutOrderId) {
           const order = getOrder(state.activeCheckoutOrderId);
-          if (order) renderCheckoutView(order);
+          if (order && !isInventoryOrder(order)) renderCheckoutView(order);
         }
         if (state.adminAuthenticated) {
           syncProductCategoryOptions();
           refreshAdminDashboard();
         }
-      } else if (change.domain === 'cart') {
+      } else if (change.domain === 'cart' && change.remote) {
         state.cart = getCart();
         updateCartUI();
         renderCatalog();
@@ -2573,10 +2700,7 @@ export function initRealtimeSync() {
   const storyChipsContainer = document.getElementById?.('story-panel-1-chips');
   const storyVariantNote = document.getElementById?.('story-variant-note');
   const storyPriceEl = document.getElementById?.('story-panel-1-price');
-  const storyPreviewBtn = document.querySelector?.('#story-panel-1 .story-dossier-btn');
-  if (storyPreviewBtn) {
-    storyPreviewBtn.onclick = () => window.openQuickView(featuredProductId || 'prod-01', selectedStoryVariant);
-  }
+  const storyPreviewBtn = document.getElementById?.('story-panel-1-btn');
   if (storyChipsContainer) {
     storyChipsContainer.addEventListener?.('click', (e) => {
       const chip = e.target?.closest?.('.story-variant-chip[data-story-variant]');
@@ -2584,15 +2708,13 @@ export function initRealtimeSync() {
       sfx.playClick();
       const featured = getProduct(featuredProductId) || getProducts().find((p) => p.id === featuredProductId) || getProducts()[0];
       selectedStoryVariant = chip.dataset?.storyVariant || featured?.variants?.[0]?.label || '';
+      if (storyPreviewBtn) storyPreviewBtn.dataset.variant = selectedStoryVariant;
       storyChipsContainer.querySelectorAll?.('.story-variant-chip[data-story-variant]')?.forEach((c) => {
         const active = c === chip;
         c.classList?.toggle?.('is-active', active);
         c.setAttribute?.('aria-pressed', active ? 'true' : 'false');
       });
-      const activeVarObj = featured?.variants?.find((v) => v.label === selectedStoryVariant);
-      const effectivePrice = featured
-        ? Math.max(0, Number(featured.price || 0) + Number(activeVarObj?.priceDelta || 0))
-        : 78000;
+      const effectivePrice = unitPrice(featured, selectedStoryVariant);
       if (storyPriceEl) storyPriceEl.textContent = formatIDR(effectivePrice);
       if (storyVariantNote) {
         const stockText = featured ? ` · ${formatProductStockLabel(featured, { fallback: 'Stok aktif' })}` : '';
@@ -2739,14 +2861,17 @@ function clearCatalogBatchTriggers() {
   catalogBatchTriggers = [];
 }
 
-function bindCatalogCardBatch(gsap, ScrollTrigger, grid) {
+function bindCatalogCardBatch(gsap, ScrollTrigger, grid, skipInitial = false) {
   clearCatalogBatchTriggers();
   const cards = getVisibleProductCards(grid);
   if (!cards.length || typeof ScrollTrigger?.batch !== 'function') return;
+  const alreadyVisible = new Set(skipInitial ? cards.filter(card => ScrollTrigger.isInViewport?.(card)) : []);
   const created = ScrollTrigger.batch(cards, {
     start: 'top 93%',
     end: 'bottom 7%',
     onEnter: (batch) => {
+      batch = batch.filter(card => !alreadyVisible.delete(card));
+      if (!batch.length) return;
       gsap.fromTo(
         batch,
         { y: 40, scale: 0.94, rotationX: 6, transformPerspective: 1100 },
@@ -2773,7 +2898,7 @@ function animateCatalogCards(grid) {
     { y: 34, scale: 0.94, rotationX: 5, transformPerspective: 1100 },
     { y: 0, opacity: 1, scale: 1, rotationX: 0, duration: 0.48, stagger: { amount: 0.28, from: 'start' }, ease: 'power3.out', clearProps: 'transform,opacity', overwrite: 'auto' }
   );
-  bindCatalogCardBatch(window.gsap, window.ScrollTrigger, grid);
+  bindCatalogCardBatch(window.gsap, window.ScrollTrigger, grid, true);
 }
 
 function splitKineticWords(el) {
@@ -2919,6 +3044,8 @@ function setupHeroAntigravityField(gsap, ScrollTrigger, cleanups, preHeroRect = 
   let scrollDirection = 1;
   let heroScrollProgress = 0;
   let lastDrawAt = 0;
+  let animateUntil = performance.now() + 4000;
+  const wake = () => { animateUntil = performance.now() + 1800; };
 
   const resize = (initialRect = null) => {
     const rect = initialRect || hero.getBoundingClientRect?.() || { width: 1200, height: 680 };
@@ -2965,16 +3092,18 @@ function setupHeroAntigravityField(gsap, ScrollTrigger, cleanups, preHeroRect = 
   });
 
   const onPointerMove = (e) => {
+    wake();
     const rect = hero.getBoundingClientRect?.();
     if (!rect) return;
     pointerX = e.clientX - rect.left;
     pointerY = e.clientY - rect.top;
   };
   const onPointerLeave = () => {
+    wake();
     pointerX = -9999;
     pointerY = -9999;
   };
-  const onResize = () => resize(null);
+  const onResize = () => { wake(); resize(null); };
 
   hero.addEventListener?.('pointermove', onPointerMove, { passive: true });
   hero.addEventListener?.('pointerleave', onPointerLeave);
@@ -2986,6 +3115,7 @@ function setupHeroAntigravityField(gsap, ScrollTrigger, cleanups, preHeroRect = 
     end: 'bottom top',
     onUpdate: (self) => {
       const rawVel = self.getVelocity?.() || 0;
+      wake();
       const vel = Math.abs(rawVel);
       scrollDirection = rawVel >= 0 ? 1 : -1;
       scrollBoost = Math.min(3.4, vel / 520);
@@ -2997,22 +3127,22 @@ function setupHeroAntigravityField(gsap, ScrollTrigger, cleanups, preHeroRect = 
   if (typeof window.IntersectionObserver === 'function') {
     io = new window.IntersectionObserver((entries) => {
       active = Boolean(entries[0]?.isIntersecting);
+      if (active) wake();
     }, { threshold: 0.02 });
     io.observe(hero);
   }
 
-  const tick = (_time, deltaRatio = 1) => {
-    if (!active) return;
-    const now = typeof performance !== 'undefined' ? performance.now() : Date.now();
-    const isIdle = pointerX < -9000 && scrollBoost < 0.04;
-    if (isIdle && lastDrawAt && now - lastDrawAt < 66) return;
-    const elapsedFrames = lastDrawAt ? Math.min(4.2, Math.max(0.5, (now - lastDrawAt) / 16.67)) : deltaRatio;
+  const tick = () => {
+    if (!active || document.hidden) return;
+    const now = performance.now();
+    if (now > animateUntil && lastDrawAt) return;
+    const elapsed = lastDrawAt ? now - lastDrawAt : 16.67;
+    const step = elapsed > 100 ? 1 : Math.min(2, elapsed / 16.67);
     lastDrawAt = now;
-
-    const step = Math.min(4.2, Math.max(0.4, isIdle ? elapsedFrames : deltaRatio));
+    const damping = Math.pow(0.88, step);
     ctx.clearRect(0, 0, width, height);
     ctx.lineCap = 'round';
-    scrollBoost *= 0.91;
+    scrollBoost *= Math.pow(0.91, step);
 
     const originX = width * (width < 768 ? 0.52 : 0.56);
     const originY = height * 0.48;
@@ -3052,8 +3182,8 @@ function setupHeroAntigravityField(gsap, ScrollTrigger, cleanups, preHeroRect = 
       }
 
       if (p.vx || p.vy || p.ox || p.oy) {
-        p.vx = (p.vx - p.ox * 0.032 * step) * 0.88;
-        p.vy = (p.vy - p.oy * 0.032 * step) * 0.88;
+        p.vx = (p.vx - p.ox * 0.032 * step) * damping;
+        p.vy = (p.vy - p.oy * 0.032 * step) * damping;
         p.ox += p.vx * step;
         p.oy += p.vy * step;
         if (Math.abs(p.ox) < 0.01 && Math.abs(p.vx) < 0.01) { p.ox = 0; p.vx = 0; }
@@ -3331,7 +3461,7 @@ function setupStoryAndClosingChoreography(gsap, ScrollTrigger, isDesktop, cleanu
     isDesktop &&
     pinStage &&
     fitsPinnedViewport &&
-    typeof window?.innerWidth === 'number' && window.innerWidth >= 960
+    typeof window?.innerWidth === 'number' && window.innerWidth > 1024
   );
 
   if (typeof applyStoryStepFn === 'function') {
@@ -3462,14 +3592,14 @@ function setupStoryAndClosingChoreography(gsap, ScrollTrigger, isDesktop, cleanu
         y: 52,
         opacity: 0.95,
         duration: 1.25,
-        repeat: -1,
+        repeat: 1,
         yoyo: true,
         ease: 'sine.inOut',
         scrollTrigger: {
           trigger: '.ritual-shell',
           start: 'top 92%',
           end: 'bottom 8%',
-          toggleActions: 'play pause resume pause'
+          toggleActions: 'restart pause restart pause'
         }
       }
     );
@@ -3594,7 +3724,7 @@ export function initGSAPAnimations() {
   const preTabRect = readCategoryTabRect();
   const heroEl = document.getElementById?.('hero');
   const preHeroRect = heroEl?.getBoundingClientRect?.() || null;
-  const preMetrics = {
+  let preMetrics = {
     headerHeight: Math.round(document.getElementById?.('site-header')?.getBoundingClientRect?.().height || 72),
     stageHeight: Math.round(document.querySelector?.('.story-stage-pin')?.getBoundingClientRect?.().height || 0)
   };
@@ -3610,12 +3740,16 @@ export function initGSAPAnimations() {
     setupHeroAntigravityField(gsap, ScrollTrigger, cleanups, preHeroRect);
 
     const runResponsiveSections = (isDesktop) => {
+      const metrics = preMetrics;
+      preMetrics = null;
       setupHeroChoreography(gsap, isDesktop);
-      setupStoryAndClosingChoreography(gsap, ScrollTrigger, isDesktop, cleanups, preMetrics);
+      setupStoryAndClosingChoreography(gsap, ScrollTrigger, isDesktop, cleanups, metrics);
+      scheduleScrollTriggerRefresh();
     };
 
     if (mm) {
-      mm.add('(min-width: 769px)', () => runResponsiveSections(true));
+      mm.add('(min-width: 1025px)', () => runResponsiveSections(true));
+      mm.add('(min-width: 769px) and (max-width: 1024px)', () => runResponsiveSections(true));
       mm.add('(max-width: 768px)', () => runResponsiveSections(false));
     } else {
       const isDesktop = Boolean(window.matchMedia?.('(min-width: 769px)')?.matches);
@@ -3657,27 +3791,32 @@ function initApp() {
     return Boolean(el && !el.inert && el.classList?.contains?.('open'));
   };
   let pollTick = 0;
-  syncInventory().catch(() => { });
+  const syncStockAndOrders = async () => {
+    const admin = state.adminAuthenticated && hasInventoryAdminToken();
+    try {
+      const synced = await syncInventory({
+        watchedOrderId: state.activeOrderStopWatch ? state.activeCheckoutOrderId : null
+      });
+      if (admin && synced) adminModule?.reportAdminOrderSync?.();
+    } catch (error) {
+      if (admin) adminModule?.reportAdminOrderSync?.(error);
+    }
+  };
+  syncStockAndOrders();
   setInterval(() => {
     if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
     pollTick++;
-    const fast = Boolean(
-      (state.adminAuthenticated && isModalVisible('admin-dashboard-modal-backdrop'))
-      || (state.activeCheckoutOrderId && isModalVisible('payment-modal-backdrop'))
-    );
+    const fast = (state.adminAuthenticated && isModalVisible('admin-dashboard-modal-backdrop'))
+      || isModalVisible('order-tracker-modal-backdrop')
+      || (!state.activeOrderStopWatch && getOrders().some(o => o.status === STATUS.AWAITING && o.payment?.method === 'qris'));
     if (fast || pollTick % 3 === 0) {
-      syncInventory().catch(() => { });
+      syncStockAndOrders();
     }
   }, 2000);
   let cloudTick = 0;
   const syncCloudState = ({ inventory = false, orders = false } = {}) => {
-    if (inventory) syncInventory().catch(() => { });
-    syncSettingsWithCloud().then((updated) => {
-      if (updated && state.activeCheckoutOrderId) {
-        const order = getOrder(state.activeCheckoutOrderId);
-        if (order) renderCheckoutView(order);
-      }
-    }).catch(() => { });
+    if (inventory) syncStockAndOrders();
+    syncSettingsWithCloud().catch(() => { });
     if (orders && hasInventoryAdminToken()) {
       syncOrdersWithCloud().catch(() => { });
     }

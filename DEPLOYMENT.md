@@ -32,11 +32,17 @@ Checkout QRIS maupun WhatsApp menahan stok selama 10 menit berdasarkan waktu Red
 
 Konfirmasi pembayaran oleh admin mengonsumsi reservasi tanpa pengurangan kedua. Pembatalan mengembalikan stok satu kali. Hold kedaluwarsa dikembalikan saat akses inventori berikutnya, maksimum 128 per panggilan; backlog dapat memberi 503 `RECLAIM_REQUIRED` dan perlu request ulang. Tidak ada janji pengembalian tepat pada detik expiry tanpa trafik.
 
-Settlement masih manual; belum ada webhook provider yang membuktikan dana diterima. Jangan mengonfirmasi hanya berdasarkan QR yang ditampilkan atau status lokal pelanggan.
+Untuk penerusan notifikasi merchant, pasang `QRIS_WEBHOOK_SECRET` terpisah dari token admin di server dan pengirim. Ikuti [kontrak webhook](API.md) dan uji pengiriman ulang di lingkungan uji. Tanpa pengaturan ini, admin dapat mengonfirmasi setelah memeriksa mutasi merchant. Penerusan notifikasi Android tidak memverifikasi settlement langsung ke penyedia.
+
+Untuk melacak keterlambatan, bandingkan waktu transaksi di merchant, waktu pengirim meneruskan notifikasi, jam masuk dan durasi server di **Admin → Pembayaran**, lalu waktu struk muncul. Samakan zona waktu setiap perangkat. Saat tab aktif, layar QRIS mengecek status per detik dan langsung mengecek lagi saat kembali ke tab. Gangguan jaringan memperpanjang jeda ulang hingga delapan detik. Interval tersebut tidak menjamin waktu penerimaan dana.
 
 State inventori memiliki batas 5.000 catatan. Daftar admin menampilkan 200 terbaru, tetapi hold tidak dipangkas bersama daftar. Siapkan pemantauan kapasitas dan prosedur arsip yang diaudit sebelum batas tercapai; saat ini belum ada arsip otomatis. Batasi trafik checkout di edge karena endpoint publik tidak memiliki rate limiter aplikasi.
 
 ## Verifikasi
+
+Lihat [hasil uji beban dan konfigurasi produksi](tests/checkout-load-results.md) untuk mengulang simulasi pembelian serentak dan memeriksa status akhir stok.
+
+Setiap proses Node membatasi jalur inventori dan webhook ke 32 permintaan Redis REST aktif dan 1.024 permintaan yang menunggu. Anggaran tiap perintah adalah tujuh detik termasuk waktu antre dengan maksimum empat detik untuk akses jaringan. Batas ini berlaku per proses. Beberapa instans tetap memakai kuota Redis bersama. Saat kapasitas habis, operasi inventori dapat mengembalikan 503. Untuk mengulang reservasi, pertahankan ID, kapabilitas dan data awal. Untuk webhook, kirim ulang referensi transaksi yang sama.
 
 `tests/run-inventory-redis.mjs` menjalankan Redis lokal terisolasi dan bridge REST loopback, tanpa persistence. Atur `INVENTORY_TEST_REDIS_SERVER` ke executable Redis tepercaya jika tidak memakai lokasi default sementara Windows. Alternatifnya, jalankan tes API dengan `INVENTORY_TEST_REDIS_URL` dan `INVENTORY_TEST_REDIS_TOKEN` pada Redis REST khusus tes. Kunci pengujian memakai namespace acak dan dibersihkan; jangan gunakan database produksi.
 

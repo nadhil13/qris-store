@@ -85,6 +85,7 @@ export function createLocalInventoryEngine({ getSettings = getInMemorySettings, 
 
   function execute(input) {
     const now = nowFn();
+    const cancelledQr = order => order.cancelledBy === 'buyer' && order.payment.method === 'qris' && now < order.expiresAt;
     const settings = getSettings() || {};
     const { catalog, error } = resolveCatalog(settings);
     if (error) return error;
@@ -220,7 +221,7 @@ export function createLocalInventoryEngine({ getSettings = getInMemorySettings, 
       if (input.paymentMethod === 'qris' && uniqueFlag && baseTotal > 0) {
         const usedTotals = new Set();
         for (const [id, entry] of Object.entries(state.orders)) {
-          if (entry.order.status === 'awaiting_payment' && state.holds[id] && entry.order.totals) {
+          if (((entry.order.status === 'awaiting_payment' && state.holds[id]) || cancelledQr(entry.order)) && entry.order.totals) {
             usedTotals.add(entry.order.totals.total);
           }
         }
@@ -338,13 +339,15 @@ export function createLocalInventoryEngine({ getSettings = getInMemorySettings, 
         if (!targetOrder) return fail('ORDER_NOT_FOUND', 404);
       } else if (reqAmount > 0) {
         const matches = [];
+        let cancelledMatch = false;
         for (const [id, entry] of Object.entries(state.orders)) {
           const o = entry.order;
+          if (cancelledQr(o) && o.totals.total === reqAmount) cancelledMatch = true;
           if (o.payment?.method === 'qris' && o.status === 'awaiting_payment' && state.holds[id] && now < o.expiresAt && o.totals?.total === reqAmount) {
             matches.push(id);
           }
         }
-        if (matches.length > 1) return fail('AMBIGUOUS_AMOUNT', 409);
+        if (matches.length > 1 || (matches.length && cancelledMatch)) return fail('AMBIGUOUS_AMOUNT', 409);
         if (matches.length === 1) {
           targetId = matches[0];
           targetOrder = state.orders[targetId].order;
@@ -388,15 +391,21 @@ export function createLocalInventoryEngine({ getSettings = getInMemorySettings, 
       order.payment.confirmedBy = 'admin';
       order.payment.reference = input.reference;
       delete state.holds[input.id];
-    } else if (input.action === 'cancel') {
+    } else if (input.action === 'cancel' || input.action === 'cancel_own') {
+      const buyer = input.action === 'cancel_own';
+      if (buyer && existingRecord.capabilityHash !== input.capabilityHash) return fail('ORDER_NOT_FOUND', 404);
       if (order.status === 'cancelled') return { ok: true, order: clone(order), stock: snapshot(now) };
+      if (buyer && (order.status !== 'awaiting_payment' || !state.holds[input.id] || now >= order.expiresAt)) {
+        return fail('INVALID_TRANSITION', 409);
+      }
+      if (buyer) order.cancelledBy = 'buyer';
       if (state.holds[input.id]) {
         release(existingRecord.quantities);
         delete state.holds[input.id];
       } else if (order.status !== 'expired') {
         release(existingRecord.quantities);
       }
-      transition(order, 'cancelled', now, input.note);
+      transition(order, 'cancelled', now, buyer ? 'Dibatalkan oleh pembeli' : input.note);
     } else if (input.action === 'advance') {
       const nextStatus = { paid: 'processing', processing: 'ready', ready: 'completed' };
       const target = nextStatus[input.expectedStatus];

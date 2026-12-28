@@ -30,14 +30,15 @@ const post = async (path, body, token = process.env.INVENTORY_ADMIN_TOKEN) => {
   assert.equal(res.ok, true, result.code);
   return result.order;
 };
-async function open(width, path = '/', serviceWorkers = 'block') {
-  const page = await browser.newPage({viewport: {width, height: 800}, serviceWorkers});
+async function open(width, path = '/', serviceWorkers = 'block', context) {
+  const page = context ? await context.newPage() : await browser.newPage({viewport: {width, height: 800}, serviceWorkers});
+  if (context) await page.setViewportSize({width,height:740});
   page.setDefaultTimeout(4500);
   page.on('pageerror', err => issues.add(err.message));
   page.on('console', msg => {
     if (msg.type() === 'error' && !msg.text().startsWith('Failed to load resource')) issues.add(msg.text().slice(0, 120));
   });
-  await page.context().route('**/*', route => route.request().url().startsWith(origin + '/') ? route.continue() : route.abort());
+  await (context ? page : page.context()).route('**/*', route => route.request().url().startsWith(origin + '/') ? route.continue() : route.abort());
   await page.goto(origin + path);
   await page.waitForSelector('#product-grid .card-title-btn', {state:'attached'});
   if (serviceWorkers === 'allow') return page;
@@ -77,7 +78,7 @@ async function audit(page, name) {
 }
 async function reserveFromHero(page) {
   await page.click('#hero-showcase-btn');
-  await page.click('#header-cart-btn');
+  await page.click('#header-cart-btn:visible, #mob-nav-cart:visible');
   await page.fill('#customer-name', 'Pengujian lokal');
   await page.fill('#customer-phone', '081234567890');
   await page.click('[data-shipping-id=pickup]');
@@ -169,6 +170,88 @@ async function verifyOfflineAndWhatsApp() {
   }), 'cached API response');
   await page.close();
   console.log('WhatsApp fallback and offline reload checked');
+}
+async function verifyBuyerControls() {
+  const context = await browser.newContext({serviceWorkers:'block'});
+  let reservations = 0;
+  context.on('request', r => {
+    if (r.url().endsWith('/api/inventory') && r.method() === 'POST' && r.postDataJSON()?.action === 'reserve') reservations++;
+  });
+  const original = await open(1024, '/', 'block', context);
+  const first = await reserveFromHero(original);
+  const qr = await original.innerHTML('#qris-svg-container');
+  await original.close();
+  const page = await open(360, '/', 'block', context);
+  await page.click('#order-tracker-dock');
+  await page.waitForSelector('#qris-svg-container svg');
+  assert.equal(await page.innerHTML('#qris-svg-container'),qr);
+  await page.click('[data-action=closeCheckoutModal]');
+  await page.click('#mob-nav-cart');
+  await page.click('#btn-checkout');
+  await page.waitForSelector('#order-tracker-modal-backdrop.open');
+  assert.equal(await page.textContent('#tracker-invoice'),first.invoice);
+  await page.click('[data-action=closeOrderTrackerModal]');
+  await page.click('#mob-nav-cart');
+  await page.click('#cart-resume');
+  await page.waitForSelector('#qris-svg-container svg');
+  assert.equal(await page.textContent('#payment-invoice-number'),first.invoice);
+  assert.equal(reservations,1);
+  await page.click('[data-action=trackPayment]');
+  await page.waitForSelector('#order-tracker-modal-backdrop.open');
+  await audit(page,'tracking');
+  await page.evaluate(()=>Object.defineProperty(navigator,'clipboard',{value:{writeText:async value=>{window.copiedCode=value;}}}));
+  await page.click('[data-action=copyOrderCode]');
+  assert.equal(await page.evaluate(()=>window.copiedCode),first.invoice);
+  await page.click('#tracker-refresh');
+  await page.waitForSelector('#tracker-action-status:has-text("otomatis")');
+  await page.click('#tracker-cancel');
+  await page.click('.app-dialog button[type=button]');
+  await page.click('#tracker-resume');
+  await page.waitForSelector('#qris-svg-container svg');
+  await page.context().setOffline(true);
+  await page.click('#payment-cancel');
+  await page.click('.app-dialog button[type=submit]');
+  await page.waitForSelector('#payment-action-status:has-text("belum bisa dipastikan")');
+  assert.equal(await page.locator('#qris-svg-container svg').count(),0);
+  await page.click('[data-action=closeCheckoutModal]');
+  await page.click('#order-tracker-dock');
+  await page.waitForSelector('#tracker-action-status:has-text("tersimpan di browser")');
+  await page.context().setOffline(false);
+  await page.click('#tracker-resume');
+  await page.waitForSelector('#qris-svg-container svg');
+  await page.click('#payment-cancel');
+  await page.click('.app-dialog button[type=submit]');
+  await page.waitForSelector('#payment-expired-banner');
+  assert.equal(await page.locator('#qris-svg-container svg').count(),0);
+  assert.equal(reservations,1);
+  await page.click('[data-action=closeCheckoutModal]');
+  await page.setViewportSize({width:1024,height:800});
+  const second = await reserveFromHero(page);
+  await page.click('#payment-cancel');
+  await page.waitForSelector('.app-dialog');
+  await post('qris-webhook',{amount:second.totals.total,reference:'race-'+second.id},process.env.QRIS_WEBHOOK_SECRET);
+  await page.waitForSelector('#receipt-modal-backdrop.open');
+  assert.equal(await page.locator('.app-dialog').count(),0);
+  await page.click('[data-action=trackReceipt]');
+  assert.equal(await page.textContent('#tracker-invoice'),second.invoice);
+  assert.ok(await page.isHidden('#tracker-cancel'));
+  await page.selectOption('#tracker-order-select',first.id);
+  assert.match(await page.textContent('#tracker-timeline'),/Dibatalkan/);
+  assert.ok(await page.isHidden('#tracker-resume'));
+  await page.selectOption('#tracker-order-select',second.id);
+  await audit(page,'trackingPaid');
+  await page.click('[data-action=closeOrderTrackerModal]');
+  const third = await reserveFromHero(page);
+  await page.close();
+  await post('qris-webhook',{amount:third.totals.total,reference:'closed-'+third.id},process.env.QRIS_WEBHOOK_SECRET);
+  const reopened = await open(360, '/', 'block', context);
+  await reopened.click('#order-tracker-dock');
+  await reopened.selectOption('#tracker-order-select',third.id);
+  await reopened.waitForSelector('#tracker-current:has-text("Pembayaran diterima")');
+  assert.ok(await reopened.isHidden('#tracker-resume'));
+  assert.equal(await reopened.textContent('#mob-cart-badge'),'0');
+  assert.equal(reservations,3);
+  await context.close();
 }
 async function verifyPaymentRecovery() {
   const page = await open(1024);
@@ -340,6 +423,7 @@ try {
   await admin.click('[data-action=logoutAdminSession]');
   await admin.close();
   await verifyPaymentRecovery();
+  await verifyBuyerControls();
   await verifyOfflineAndWhatsApp();
   assert.deepEqual([...issues], []);
   console.log('All browser checks passed');

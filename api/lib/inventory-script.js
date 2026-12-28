@@ -106,6 +106,9 @@ local function run()
   end
   local function snapshot() return {revision=state.revision,products=state.stock,serverTime=now} end
   local function success(order) return {ok=true,order=order,stock=snapshot()} end
+  local function cancelledQr(order)
+    return order.cancelledBy=='buyer' and order.payment.method=='qris' and now<order.expiresAt
+  end
   local function execute()
     if input.action=='stock' then return {ok=true,stock=snapshot(),reclaimPending=#expired>RECLAIM_LIMIT} end
     if input.action=='list' then
@@ -196,7 +199,7 @@ local function run()
       if input.paymentMethod=='qris' and uniqueFlag and baseTotal>0 then
         local usedTotals={}
         for id,entry in pairs(state.orders) do
-          if entry.order.status=='awaiting_payment' and state.holds[id] and entry.order.totals then
+          if ((entry.order.status=='awaiting_payment' and state.holds[id]) or cancelledQr(entry.order)) and entry.order.totals then
             usedTotals[entry.order.totals.total]=true
           end
         end
@@ -272,13 +275,15 @@ local function run()
         if not order then return fail('ORDER_NOT_FOUND',404) end
       elseif reqAmount>0 then
         local matches={}
+        local cancelledMatch=false
         for id,entry in pairs(state.orders) do
           local o=entry.order
+          if cancelledQr(o) and o.totals.total==reqAmount then cancelledMatch=true end
           if o.payment and o.payment.method=='qris' and o.status=='awaiting_payment' and state.holds[id] and now<o.expiresAt and o.totals and o.totals.total==reqAmount then
             table.insert(matches,id)
           end
         end
-        if #matches>1 then return fail('AMBIGUOUS_AMOUNT') end
+        if #matches>1 or (#matches==1 and cancelledMatch) then return fail('AMBIGUOUS_AMOUNT') end
         if #matches==1 then
           targetId=matches[1]; order=state.orders[targetId].order
         else
@@ -310,7 +315,14 @@ local function run()
       if order.status~='awaiting_payment' or not state.holds[input.id] or now>=order.expiresAt then return fail('INVALID_TRANSITION') end
       transition(order,'paid'); order.payment.paidAt=now; order.payment.confirmedBy='admin'; order.payment.reference=input.reference
       state.holds[input.id]=nil
-    elseif input.action=='cancel' then
+    elseif input.action=='cancel' or input.action=='cancel_own' then
+      if input.action=='cancel_own' then
+        if record.capabilityHash~=input.capabilityHash then return fail('ORDER_NOT_FOUND',404) end
+        if order.status=='cancelled' then return success(order) end
+        if order.status~='awaiting_payment' or not state.holds[input.id] or now>=order.expiresAt then return fail('INVALID_TRANSITION') end
+        order.cancelledBy='buyer'
+        input.note='Dibatalkan oleh pembeli'
+      end
       if order.status=='cancelled' then return success(order) end
       if state.holds[input.id] then release(record.quantities); state.holds[input.id]=nil
       elseif order.status~='expired' then release(record.quantities) end

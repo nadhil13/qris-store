@@ -23,6 +23,19 @@ async function request(method = 'POST', body = draft(), query = {}, token) {
 function kv() { process.env.KV_REST_API_URL='https://redis.example'; process.env.KV_REST_API_TOKEN='private-kv'; }
 function mock(result) { const calls=[]; globalThis.fetch=async (url, options) => { calls.push({url,options,command:JSON.parse(options.body)}); return {ok:true,json:async()=>({result:JSON.stringify(result)})}; }; return calls; }
 
+test('buyer cancellation requires the original capability and accepts no status override', async () => {
+  kv();
+  const {id, capability} = draft();
+  const body = {action:'cancel_own',id,capability};
+  const calls = mock({ok:true,order:{id,status:'cancelled'},stock:{revision:2,products:{}}});
+  for (const change of [{capability:''},{status:'paid'},{note:'override'}]) {
+    assert.equal((await request('POST',{...body,...change})).statusCode,400);
+  }
+  assert.equal((await request('POST',body)).statusCode,200);
+  const lookup = api.parseInventoryInput({method:'GET',query:{action:'order',id,capability}});
+  const {seedProducts, ...input} = JSON.parse(calls[0].command[5]);
+  assert.deepEqual(input,{...lookup.input,action:'cancel_own'});
+});
 test('fails closed without durable storage', async () => { assert.equal((await request()).statusCode,503); });
 test('rejects malformed JSON, totals, invalid quantities, missing capabilities and customer schema', async () => {
   for (const body of ['{', {...draft(),totals:{total:1}}, {...draft(),items:[{productId:'x',qty:1.5}]}, {...draft(),capability:''}, {...draft(),customer:{name:'',phone:'x'}}, {...draft(),paymentMethod:'cash'}]) assert.equal((await request('POST',body)).statusCode,400);

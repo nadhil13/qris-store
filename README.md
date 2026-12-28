@@ -56,6 +56,12 @@ Browser menggunakan data pesanan yang diterbitkan server untuk menjalankan langk
 
 Admin dapat mengonfirmasi pembayaran secara manual. Untuk penerusan notifikasi merchant, lihat [API webhook QRIS](API.md). Toko mencatat waktu masuk dan durasi proses di panel Pembayaran.
 
+## Melanjutkan dan melacak pesanan
+
+Simpan kode pesanan di layar QRIS. Bila tab tertutup, buka kembali toko di browser yang sama dan pilih **Lanjutkan pembayaran**. Keranjang juga menyediakan tombol ini. Waktu pembayaran tetap mengikuti batas awal 10 menit. Jika ada beberapa pesanan, buka **Lacak pesanan** dan pilih kode yang sesuai. Kode dapat dipakai saat menghubungi toko. Akses pelacak memerlukan data reservasi yang tersimpan di browser.
+
+Untuk pesanan yang belum dibayar, pilih **Batalkan pesanan** lalu **Ya, batalkan**. Tunggu status **Dibatalkan** dan jangan gunakan QR lama. Jika saldo sudah terpotong, tunggu konfirmasi toko dan hindari membayar lagi. Dari struk, buka **Lacak pesanan** untuk mengikuti pembaruan dari toko sampai selesai.
+
 ## Batas realtime
 
 Tab dalam satu browser menerima sinyal perubahan melalui `BroadcastChannel` atau event `storage`. Perangkat berbeda mengecek API secara berkala. Layar QRIS yang terlihat mengecek pesanan tiap detik selama koneksi lancar. Menghapus data browser dapat menghilangkan akses pembeli ke pelacak pesanan.

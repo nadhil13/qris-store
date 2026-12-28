@@ -149,6 +149,22 @@ function finishReservation(id) {
   if (current?.pending) { current.pending = false; persist(records); }
 }
 const orderReads = new Map();
+export async function cancelBuyerOrder(id) {
+  const record = getReservations().find(r => r.payload.id === id);
+  if (!record) throw Error('Buka pesanan di browser yang digunakan saat memesan.');
+  const action = 'cancel_own';
+  try {
+    const {order} = await request(action, {body: {action, id, capability: record.payload.capability}});
+    if (order?.id !== id || order.status !== 'cancelled') throw Error('Status pembatalan belum diketahui.');
+    return accept(order);
+  } catch (error) {
+    if (error.definitive && error.code !== 'INVALID_TRANSITION') throw error;
+    await orderReads.get(id)?.catch(() => null);
+    const latest = await refreshInventoryOrder(id);
+    if (latest.status === 'awaiting_payment') throw error;
+    return latest;
+  }
+}
 export function refreshInventoryOrder(id) {
   if (!orderReads.has(id)) {
     orderReads.set(id, readInventoryOrder(id).finally(() => orderReads.delete(id)));

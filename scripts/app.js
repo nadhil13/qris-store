@@ -112,6 +112,7 @@ import {
   reserveInventory,
   getPendingReservation,
   refreshInventoryOrder,
+  cancelBuyerOrder,
   isInventoryOrder,
   syncInventory,
   listInventoryOrders,
@@ -1141,6 +1142,19 @@ function syncRitualLiveTicket(totalsOverride = null) {
   lastShownRitualAmount = displayAmount;
 }
 
+function buyerOrders() {
+  const orders = new Map(getOrders().map(o => [o.id, o]));
+  return getMyOrderIds().map(id => orders.get(id)).filter(Boolean);
+}
+
+function pendingCartPayment() {
+  const waiting = buyerOrders().filter(o => o.status === STATUS.AWAITING && o.payment?.method === 'qris');
+  const match = waiting.find(o => o.items?.length && o.items.length === state.cart.length &&
+    state.cart.every(line => o.items.some(item => item.productId === line.productId && item.qty === line.qty &&
+      (item.variant || '') === (line.variant || '') && (item.note || '') === (line.note || ''))));
+  return { match, latest: match || waiting[0] };
+}
+
 export function updateCartUI() {
   const countBadge = document.getElementById('cart-badge');
   const mobBadge = document.getElementById('mob-cart-badge');
@@ -1155,6 +1169,14 @@ export function updateCartUI() {
   const packagingEl = document.getElementById('summary-packaging');
   const totalEl = document.getElementById('summary-total');
   const btnCheckout = document.getElementById('btn-checkout');
+  const {match, latest} = pendingCartPayment();
+  const resume = document.getElementById('cart-resume');
+  if (resume) {
+    resume.hidden = !latest;
+    resume.disabled = checkoutPending;
+    const info = document.getElementById('cart-resume-info');
+    if (info && latest) info.textContent = latest.invoice + ' · ' + formatIDR(latest.totals.total);
+  }
 
   const { lines, totals, settings, activeShipping, availableShipping, voucher } = getCalculatedCart();
 
@@ -1199,14 +1221,16 @@ export function updateCartUI() {
   renderShippingOptions(settings, totals, activeShipping, availableShipping);
 
   if (btnCheckout) {
-    btnCheckout.disabled = checkoutPending || (!getPendingReservation() && (totals.itemCount === 0 || settings.store.isOpen === false));
+    btnCheckout.disabled = checkoutPending || (!match && !getPendingReservation() && (totals.itemCount === 0 || settings.store.isOpen === false));
+    const label = btnCheckout.querySelector?.('span');
+    if (label && !checkoutPending) label.textContent = match ? 'Periksa pesanan yang belum dibayar' : 'Lanjut ke Pembayaran QRIS';
     btnCheckout.style.opacity = btnCheckout.disabled ? '0.6' : '1';
   }
   const whatsappCheckout = document.getElementById('btn-checkout-whatsapp');
   if (whatsappCheckout) whatsappCheckout.disabled = checkoutPending || (!getPendingReservation() && (totals.itemCount === 0 || settings.store.isOpen === false));
 
   if (!drawerItems) return;
-  const cartSignature = JSON.stringify(lines);
+  const cartSignature = JSON.stringify([lines, match?.id]);
   if (drawerItems._cartSignature === cartSignature && drawerItems.innerHTML) return;
   drawerItems._cartSignature = cartSignature;
 
@@ -1224,7 +1248,7 @@ export function updateCartUI() {
     <div class="cart-item cart-item-unavailable">
       <div class="cart-item-info">
         <h4>${escapeHTML(item.name)} ${escapeHTML(item.variant || '')} (×${item.qty})</h4>
-        <span>Tidak tersedia. Hapus untuk melanjutkan.</span>
+        <span>${match ? 'Stok sudah dipesan untuk pembayaran Anda.' : 'Tidak tersedia. Hapus untuk melanjutkan.'}</span>
       </div>
       <button type="button" class="btn-secondary" data-action="update-qty" data-line-key="${escapeHTML(item.key)}" data-qty="0">Hapus</button>
     </div>
@@ -1281,7 +1305,7 @@ function setCheckoutPending(value) {
     button.disabled ||= value;
     button.setAttribute('aria-busy', String(value));
     const label = button.querySelector?.('span');
-    if (label) {
+    if (label && (value || id !== 'btn-checkout')) {
       if (value) label.dataset.original = label.textContent;
       label.textContent = value ? 'Menyiapkan pesanan…' : label.dataset.original;
     }
@@ -1302,9 +1326,16 @@ async function reserveCheckout(method, activeShipping) {
 }
 
 export async function openCheckoutModal(existingOrderId = null) {
-  if (checkoutPending) return;
+  if (checkoutPending || cancellation) return;
   if (typeof existingOrderId !== 'string') existingOrderId = null;
   const pending = getPendingReservation();
+  if (!pending && !existingOrderId) {
+    const {match} = pendingCartPayment();
+    if (match) {
+      closeCartDrawer();
+      return openOrderTrackerModal(match.id);
+    }
+  }
   if (!pending && !existingOrderId && !canCheckout()) return;
   const { lines, totals, settings, activeShipping } = getCalculatedCart();
   if (!pending && !existingOrderId && totals.itemCount === 0) {
@@ -1327,7 +1358,14 @@ export async function openCheckoutModal(existingOrderId = null) {
     if (!newOrder) throw Error('Pesanan tidak tersedia.');
     if (newOrder.payment?.method !== 'qris') throw Error('Reservasi sebelumnya menggunakan WhatsApp. Lanjutkan melalui tombol WhatsApp.');
   }
-  catch (error) { showToast(formatInventoryError(error)); return; }
+  catch (error) {
+    if (existingOrderId && getMyOrderIds().includes(existingOrderId) && getOrder(existingOrderId)) {
+      closeCartDrawer();
+      return openOrderTrackerModal(existingOrderId, {offline:true});
+    }
+    showToast(formatInventoryError(error));
+    return;
+  }
   finally { setCheckoutPending(false); }
   if (isPaidStatus(newOrder.status)) {
     closeCartDrawer();
@@ -1379,6 +1417,7 @@ export async function openCheckoutModal(existingOrderId = null) {
         if (clockEl) clockEl.textContent = msRemaining <= 0 ? '00:00' : formatCountdown(msRemaining);
         if (msRemaining <= 0 && !verifying) {
           verifying = true;
+          setPaymentControls(false);
           disablePaymentCode('Waktu bayar habis. Menunggu status akhir dari toko.');
         } else if (msRemaining > 0 && verifying) {
           verifying = false;
@@ -1463,6 +1502,7 @@ function renderCheckoutView(order) {
   const clockEl = document.getElementById('payment-countdown-clock');
   const msLeft = remainingMs(order, getServerNow());
   const cancelled = order.status === STATUS.CANCELLED;
+  setPaymentControls(order.status === STATUS.AWAITING && msLeft > 0);
   const expired = order.status === STATUS.EXPIRED || (!isInventoryOrder(order) && !cancelled && msLeft <= 0);
 
   if (banner) {
@@ -1716,6 +1756,7 @@ function openReceipt(order) {
 
 function handlePaymentExpired(order) {
   stopActiveOrderWatch();
+  setPaymentControls(false);
   disablePaymentCode('Waktu pembayaran sudah habis.');
   const clockEl = document.getElementById('payment-countdown-clock');
   if (clockEl) clockEl.textContent = '00:00 (Batal Otomatis)';
@@ -1732,6 +1773,7 @@ function handlePaymentExpired(order) {
 
 function handlePaymentCancelled(order) {
   stopActiveOrderWatch();
+  setPaymentControls(false);
   disablePaymentCode('Pesanan dibatalkan.');
   const clockEl = document.getElementById('payment-countdown-clock');
   if (clockEl) clockEl.textContent = 'Dibatalkan';
@@ -1742,7 +1784,7 @@ function handlePaymentCancelled(order) {
   if (polling) polling.style.display = 'none';
   renderCatalog();
   updateOrderTrackerDockUI();
-  showToast('Pesanan dibatalkan oleh toko. Stok reservasi telah dikembalikan.');
+  showToast('Pesanan dibatalkan. Stok reservasi telah dikembalikan.');
 }
 
 export function restartExpiredOrder() {
@@ -2000,45 +2042,133 @@ export function printThermalReceipt() {
   window.print();
 }
 
+function setPaymentControls(waiting) {
+  if (!waiting && state.activePayTab === 'view-va') document.querySelector('.payment-tabs [data-target="view-qris"]')?.click?.();
+  const cancel = document.getElementById('payment-cancel');
+  if (cancel) cancel.hidden = !waiting;
+  const hint = document.getElementById('payment-resume-hint');
+  if (hint) hint.hidden = !waiting;
+  const message = document.getElementById('payment-action-status');
+  if (message) message.textContent = '';
+}
+
+let cancellation = null;
+async function cancelSelectedOrder() {
+  const id = state.activeTrackerOrderId || state.activeCheckoutOrderId;
+  const order = getOrder(id);
+  if (cancellation || !order || !getMyOrderIds().includes(id) || order.status !== STATUS.AWAITING) return;
+  const controller = new AbortController();
+  cancellation = {id, controller};
+  const tracking = Boolean(state.activeTrackerOrderId);
+  const prefix = tracking ? 'tracker' : 'payment';
+  const message = document.getElementById(prefix + '-action-status');
+  const button = document.getElementById(prefix + '-cancel');
+  const current = () => id === (tracking ? state.activeTrackerOrderId : state.activeCheckoutOrderId);
+  try {
+    const agreed = await showDialog(
+      'Pesanan ' + order.invoice + ' senilai ' + formatIDR(order.totals.total) +
+      '. Batalkan hanya jika Anda belum membayar.' +
+      (order.payment?.method === 'qris' ? ' Setelah dibatalkan, jangan gunakan QR yang sudah disimpan.' : ''),
+      {kind:'confirm', title:'Batalkan pesanan?', cancelLabel:'Tetap pesan', confirmLabel:'Ya, batalkan', signal:controller.signal}
+    );
+    if (!agreed || !current() || getOrder(id)?.status !== STATUS.AWAITING) return;
+    button.disabled = true;
+    if (tracking) document.getElementById('tracker-resume').disabled = true;
+    message.textContent = 'Memeriksa pembayaran sebelum membatalkan…';
+    if (!tracking) disablePaymentCode('Pembatalan sedang diproses.');
+    await cancelBuyerOrder(id);
+    if (current()) message.textContent = '';
+  } catch {
+    if (current()) message.textContent = 'Pembatalan belum bisa dipastikan. Cek status pesanan sebelum membayar.';
+  } finally {
+    button.disabled = false;
+    if (tracking) document.getElementById('tracker-resume').disabled = false;
+    cancellation = null;
+  }
+}
+
 export function updateOrderTrackerDockUI() {
   const dock = document.getElementById('order-tracker-dock');
   const textEl = document.getElementById('tracker-dock-text');
   const statusEl = document.getElementById('tracker-dock-status');
   if (!dock) return;
+  const owned = buyerOrders();
+  const active = owned.find(o => isOpenStatus(o.status)) || owned[0];
+  dock.style.display = active ? 'flex' : 'none';
+  if (!active) return;
+  const direct = owned.length === 1 && active.status === STATUS.AWAITING && active.payment?.method === 'qris';
+  if (textEl) textEl.textContent = direct ? 'Lanjutkan pembayaran' : owned.length > 1 ? 'Lacak ' + owned.length + ' pesanan' : 'Lacak pesanan';
+  if (statusEl) statusEl.textContent = active.invoice + (direct ? '' : ' · ' + statusLabel(active.status, active));
+}
 
-  const myIds = getMyOrderIds();
-  const orders = getOrders();
-  const active = myIds.map((id) => orders.find((o) => o.id === id)).filter((o) => o && isOpenStatus(o.status))[0];
-
-  if (active) {
-    dock.style.display = 'flex';
-    if (textEl) textEl.textContent = `Pesanan Aktif: ${active.invoice}`;
-    if (statusEl) statusEl.textContent = `• ${statusLabel(active.status, active)}`;
-  } else {
-    dock.style.display = 'none';
+const trackerOffline = 'Status terakhir tersimpan di browser. Periksa koneksi lalu pilih Cek status.';
+async function checkTrackedOrder(id) {
+  const message = document.getElementById('tracker-action-status');
+  if (!message || !isInventoryOrder(getOrder(id))) return;
+  message.textContent = 'Memeriksa status…';
+  try {
+    const order = await refreshInventoryOrder(id);
+    if (state.activeTrackerOrderId !== id) return;
+    renderOrderTracker(order);
+    message.textContent = isOpenStatus(order.status) ? 'Status diperbarui otomatis selama halaman ini terbuka.' : '';
+  } catch {
+    if (state.activeTrackerOrderId === id) message.textContent = trackerOffline;
   }
 }
 
-export async function openOrderTrackerModal() {
-  const myIds = getMyOrderIds();
-  const orders = getOrders();
-  const owned = myIds.map(id => orders.find(o => o.id === id)).filter(Boolean);
-  const active = owned.find(o => isOpenStatus(o.status)) || owned[0];
+export async function openOrderTrackerModal(id = null, {fromDock = false, offline = false} = {}) {
+  const owned = buyerOrders();
+  const active = id ? owned.find(o => o.id === id) : owned.find(o => isOpenStatus(o.status)) || owned[0];
   if (!active) {
     showToast('Tidak ada pesanan aktif saat ini.');
     return;
   }
-
-  if (active.status === STATUS.AWAITING && active.payment?.method === 'qris') return openCheckoutModal(active.id);
-  if (active.status === STATUS.AWAITING && active.payment?.method === 'whatsapp') return checkoutViaWhatsApp(active.id);
+  const direct = !fromDock || (owned.length === 1 && active.payment?.method === 'qris');
+  if (!id && direct && active.status === STATUS.AWAITING) {
+    if (active.payment?.method === 'qris') return openCheckoutModal(active.id);
+    if (active.payment?.method === 'whatsapp') return checkoutViaWhatsApp(active.id);
+  }
   state.activeTrackerOrderId = active.id;
   sfx.playClick();
   const modal = document.getElementById('order-tracker-modal-backdrop');
   renderOrderTracker(active);
   overlays().open(modal, closeOrderTrackerModal);
+  const message = document.getElementById('tracker-action-status');
+  if (message) message.textContent = offline ? trackerOffline : '';
+  if (!offline && isOpenStatus(active.status)) await checkTrackedOrder(active.id);
 }
 
 function renderOrderTracker(active) {
+  const select = document.getElementById('tracker-order-select');
+  if (select) {
+    const owned = buyerOrders();
+    select.hidden = owned.length < 2;
+    const options = owned.map(order => '<option value="' + escapeHTML(order.id) + '">' +
+      escapeHTML(order.invoice + ' · ' + statusLabel(order.status, order)) + '</option>').join('');
+    if (select.innerHTML !== options) select.innerHTML = options;
+    select.value = active.id;
+  }
+  const summary = document.getElementById('tracker-summary');
+  if (summary) {
+    const items = (active.items || []).map(item => item.qty + ' × ' + item.name + (item.variant ? ' (' + item.variant + ')' : ''));
+    const amount = formatIDR(active.totals?.total).replace(' ', '\u00a0');
+    summary.textContent = [...items, active.shipping?.name, amount].filter(Boolean).join(' · ');
+  }
+  const waiting = active.status === STATUS.AWAITING;
+  const current = document.getElementById('tracker-current');
+  if (current) current.textContent = statusLabel(active.status, active) + (waiting
+    ? ' hingga ' + formatDateTime(active.expiresAt) + '. Jika sudah bayar, tunggu konfirmasi toko.'
+    : ' · ' + formatDateTime(active.updatedAt));
+  const actions = document.getElementById('tracker-payment-actions');
+  if (actions) actions.hidden = !waiting;
+  const resume = document.getElementById('tracker-resume');
+  if (resume) {
+    resume.textContent = active.payment?.method === 'whatsapp' ? 'Buka WhatsApp' : 'Lanjutkan pembayaran';
+  }
+  const archive = document.getElementById('tracker-archive');
+  if (archive) archive.hidden = waiting;
+  const refresh = document.getElementById('tracker-refresh');
+  if (refresh) refresh.hidden = !isOpenStatus(active.status);
   const receiptButton = document.getElementById('tracker-receipt-btn');
   if (receiptButton) receiptButton.hidden = !isPaidStatus(active.status);
   const invoiceEl = document.getElementById('tracker-invoice');
@@ -2068,7 +2198,7 @@ function renderOrderTracker(active) {
 
       timelineEl.innerHTML = steps.map((st, idx) => {
         let stateClass = 'step-waiting';
-        let stateDesc = 'Menunggu antrean';
+        let stateDesc = 'Belum dimulai';
         if (allDone || idx < currentIndex) {
           stateClass = 'step-done';
           stateDesc = 'Selesai';
@@ -2077,12 +2207,15 @@ function renderOrderTracker(active) {
           stateDesc = 'Sedang berlangsung';
         }
 
+        const at = active.timeline?.find(step => step.status === st.status)?.at;
+        if (at) stateDesc = formatDateTime(at);
+        if (waiting && idx === 0) stateDesc = 'Menunggu konfirmasi toko';
         return `
-          <div class="timeline-step ${stateClass}">
+          <div class="timeline-step ${stateClass}" ${idx === currentIndex ? 'aria-current="step"' : ''}>
             <div class="timeline-marker">${idx + 1}</div>
             <div class="timeline-body">
-              <strong>${escapeHTML(st.label)}</strong>
-              <small style="color:var(--ink-secondary);">${stateDesc}</small>
+              <strong>${escapeHTML(waiting && idx === 0 ? 'Pembayaran' : st.label)}</strong>
+              <small style="color:var(--ink-secondary);">${escapeHTML(stateDesc)}</small>
             </div>
           </div>
         `;
@@ -2101,7 +2234,7 @@ export function closeOrderTrackerModal() {
 export function clearActiveOrder() {
   const myIds = getMyOrderIds();
   const targetId = state.activeTrackerOrderId || myIds[0];
-  if (targetId) {
+  if (targetId && getOrder(targetId)?.status !== STATUS.AWAITING) {
     forgetMyOrder(targetId);
     state.activeTrackerOrderId = null;
     updateOrderTrackerDockUI();
@@ -2178,7 +2311,7 @@ export async function ensureAdminUI() {
     const basePath = metaUrl.split("?")[0];
     const query = metaUrl.includes("?") ? `?${metaUrl.split("?")[1]}` : "";
     const target = basePath.endsWith(".min.js")
-      ? "./admin-ui.min.js?v=20261228-v34"
+      ? "./admin-ui.min.js?v=20261228-v35"
       : `./admin-ui.js${query}`;
     adminModulePromise = import(target).then((mod) => {
       adminModule = mod;
@@ -2293,6 +2426,9 @@ export function focusMobileSearch() {
 export function initEventBindings() {
   if (initEventBindings._bound) return;
   initEventBindings._bound = true;
+  document.getElementById('tracker-order-select')?.addEventListener?.('change', event => {
+    openOrderTrackerModal(event.target.value);
+  });
   // Category tabs
   document.querySelectorAll('.category-tabs .tab-btn').forEach((btn) => bindCategoryTabButton(btn));
 
@@ -2462,7 +2598,35 @@ export function initEventBindings() {
     } else if (action === 'addQuickViewToCart') {
       addQuickViewToCart();
     } else if (action === 'openOrderTrackerModal') {
-      openOrderTrackerModal();
+      openOrderTrackerModal(null, {fromDock:true});
+    } else if (action === 'resumeCart') {
+      const {latest} = pendingCartPayment();
+      if (latest) openCheckoutModal(latest.id);
+    } else if (action === 'trackPayment') {
+      const id = state.activeCheckoutOrderId;
+      closeCheckoutModal();
+      openOrderTrackerModal(id);
+    } else if (action === 'trackReceipt') {
+      closeReceiptModal();
+      openOrderTrackerModal(state.activeReceiptOrderId);
+    } else if (action === 'resumeOrder' && !cancellation) {
+      const order = getOrder(state.activeTrackerOrderId);
+      if (order?.status === STATUS.AWAITING) {
+        closeOrderTrackerModal();
+        if (order.payment.method === 'whatsapp') checkoutViaWhatsApp(order.id);
+        else openCheckoutModal(order.id);
+      }
+    } else if (action === 'refreshTracker') {
+      checkTrackedOrder(state.activeTrackerOrderId);
+    } else if (action === 'copyOrderCode') {
+      const invoice = getOrder(state.activeTrackerOrderId)?.invoice;
+      if (invoice && navigator.clipboard?.writeText) {
+        navigator.clipboard.writeText(invoice).then(() => {
+          document.getElementById('tracker-action-status').textContent = 'Kode pesanan disalin.';
+        }).catch(() => showDialog('Salin kode pesanan', {kind:'prompt', readOnly:true, value:invoice}));
+      } else if (invoice) showDialog('Salin kode pesanan', {kind:'prompt', readOnly:true, value:invoice});
+    } else if (action === 'cancelBuyer') {
+      cancelSelectedOrder();
     } else if (action === 'closeOrderTrackerModal') {
       closeOrderTrackerModal();
     } else if (action === 'clearActiveOrder') {
@@ -2572,6 +2736,7 @@ let expiredSweepTimer = null;
 export function initRealtimeSync() {
   if (!realtimeSyncBound) {
     realtimeSyncBound = true;
+    const awaiting = new Set(buyerOrders().filter(o => o.status === STATUS.AWAITING).map(o => o.id));
     subscribe((change) => {
       if (change.domain === 'products') {
         renderCatalog();
@@ -2581,12 +2746,20 @@ export function initRealtimeSync() {
           adminModule?.syncProductCategoryOptions?.();
           adminModule?.renderAdminProductsTable?.();
         }
-      } else if (change.domain === 'orders') {
+      } else if (change.domain === 'orders' || change.domain === 'myOrders') {
+        const owned = buyerOrders();
+        for (const order of owned) {
+          if (order.status === STATUS.AWAITING) awaiting.add(order.id);
+          else if (awaiting.delete(order.id) && isPaidStatus(order.status) && order.id !== state.activeCheckoutOrderId
+            && order.payment?.method === 'qris' && !checkoutPending && !change.remote) removeOrderedItems(order);
+        }
+        if (cancellation && getOrder(cancellation.id)?.status !== STATUS.AWAITING) cancellation.controller.abort();
         updateCartUI();
         updateOrderTrackerDockUI();
         if (state.activeTrackerOrderId) {
-          const tracked = getOrder(state.activeTrackerOrderId);
+          const tracked = owned.find(o => o.id === state.activeTrackerOrderId);
           if (tracked) renderOrderTracker(tracked);
+          else closeOrderTrackerModal();
         }
         if (state.adminAuthenticated) {
           if (change.remote && change.type !== 'admin-inventory') {

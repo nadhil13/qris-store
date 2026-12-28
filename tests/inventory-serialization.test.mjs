@@ -92,6 +92,61 @@ test('Redis keeps inventory untouched on reads, failed reservations and identica
 
 const limited = {qris:{uniqueCodeEnabled:true}, products:[{id:'items', name:'Test', price:10000, stock:1000, category:'digital'}]};
 const single = id => ({...draft(id), items:[{productId:'items',qty:1,variant:'',note:''}]});
+async function checkBuyerCancellation(run) {
+  const {order} = await run(single('first'));
+  const cancel = {action:'cancel_own',id:'first',capabilityHash:draft().capabilityHash};
+  assert.equal((await run({...cancel,capabilityHash:'wrong'})).code,'ORDER_NOT_FOUND');
+  const results = await Promise.all([run(cancel),run(cancel)]);
+  for (const result of results) {
+    assert.equal(result.order.status,'cancelled');
+    assert.equal(result.stock.products.items,5);
+    assert.equal(result.order.timeline.length,2);
+  }
+  await run(single('next'));
+  const payment = {action:'webhook_confirm',amount:order.totals.total,reference:'late-1'};
+  assert.equal((await run(payment)).code,'AMBIGUOUS_AMOUNT');
+  assert.equal((await run({...payment,id:'first'})).code,'INVALID_TRANSITION');
+  const paid = await run({...payment,id:'next',reference:'next-1'});
+  assert.equal(paid.order.status,'paid');
+  assert.equal((await run({...cancel,id:'next'})).code,'INVALID_TRANSITION');
+  assert.equal((await run({action:'stock'})).stock.products.items,4);
+}
+test('buyer cancellation releases stock once and isolates late payments locally', async () => {
+  const engine = createLocalInventoryEngine({getSettings:()=>seed});
+  await checkBuyerCancellation(input=>engine.execute(input));
+});
+test('buyer cancellation releases stock once and isolates late payments in Redis', async () => {
+  await fixture(({run})=>checkBuyerCancellation(run));
+});
+test('simultaneous QRIS confirmations and buyer cancellations leave exactly one result per order', async () => {
+  await fixture(async ({run,state}) => {
+    const orders = await Promise.all(Array.from({length:30}, (_,i)=>run(single('race'+i))));
+    await Promise.all(orders.map(async ({order},index)=>{
+      const {id} = order;
+      const requests = [
+        {action:'cancel_own',id,capabilityHash:draft().capabilityHash},
+        {action:'webhook_confirm',id,amount:order.totals.total,reference:'payment-'+id}
+      ];
+      const results = await Promise.all((index%2 ? requests.reverse() : requests).map(run));
+      assert.equal(results.filter(r=>r.ok).length,1);
+      assert.equal(results.find(r=>!r.ok).code,'INVALID_TRANSITION');
+    }));
+    const result = await state();
+    const records = Object.values(result.orders);
+    assert.equal(Object.keys(result.holds).length,0);
+    assert.ok(records.every(r=>['cancelled','paid'].includes(r.order.status) && r.order.timeline.length===2));
+    assert.equal(result.stock.items,1000-records.filter(r=>r.order.status==='paid').length);
+  },limited);
+});
+test('an expired reservation cannot be cancelled again by the buyer', () => {
+  let now = Date.now();
+  const engine = createLocalInventoryEngine({getSettings:()=>seed,nowFn:()=>now});
+  const {order} = engine.execute(single('old'));
+  now = order.expiresAt;
+  const result = engine.execute({action:'cancel_own',id:order.id,capabilityHash:draft().capabilityHash});
+  assert.equal(result.code,'INVALID_TRANSITION');
+  assert.equal(engine.execute({action:'stock'}).stock.products.items,5);
+});
 async function checkAtLimit(run) {
   const result = await run(single('overflow'));
   assert.equal(result.code, 'UNIQUE_CODE_EXHAUSTED');

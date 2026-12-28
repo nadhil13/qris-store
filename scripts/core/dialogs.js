@@ -90,8 +90,9 @@ export function createModalManager(doc = document) {
 
 export function createDialogService(manager, doc = document) {
   let queue = Promise.resolve();
-  return function showDialog(message, { kind = 'alert', value = '', readOnly = false } = {}) {
+  return function showDialog(message, { kind = 'alert', value = '', readOnly = false, title, cancelLabel, confirmLabel, signal } = {}) {
     const run = () => new Promise((resolve) => {
+      if (signal?.aborted) return resolve(false);
       const root = doc.createElement('div');
       root.className = 'modal-backdrop';
       root.innerHTML = `<form class="app-dialog" role="dialog" aria-modal="true" aria-labelledby="app-dialog-title" aria-describedby="app-dialog-message">
@@ -102,7 +103,9 @@ export function createDialogService(manager, doc = document) {
       const form = root.firstElementChild;
       const input = root.querySelector('textarea');
       const cancel = root.querySelector('button');
-      root.querySelector('h2').textContent = kind === 'confirm' ? 'Konfirmasi tindakan' : kind === 'prompt' ? 'Masukkan teks' : 'Informasi';
+      root.querySelector('h2').textContent = title || (kind === 'confirm' ? 'Konfirmasi tindakan' : kind === 'prompt' ? 'Masukkan teks' : 'Informasi');
+      if (cancelLabel) cancel.textContent = cancelLabel;
+      if (confirmLabel) root.querySelector('[type="submit"]').textContent = confirmLabel;
       root.querySelector('p').textContent = message;
       input.value = value;
       input.readOnly = readOnly;
@@ -113,11 +116,13 @@ export function createDialogService(manager, doc = document) {
       const finish = (result) => {
         if (settled) return;
         settled = true;
+        signal?.removeEventListener('abort', dismiss);
         manager.close(root);
         root.remove();
         resolve(result);
       };
       const dismiss = () => finish(kind === 'prompt' ? null : false);
+      signal?.addEventListener('abort', dismiss, {once:true});
       cancel.addEventListener('click', dismiss);
       form.addEventListener('submit', (event) => {
         event.preventDefault();

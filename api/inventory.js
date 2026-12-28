@@ -40,6 +40,11 @@ function exactKeys(value, keys) { if (!object(value) || Object.keys(value).some(
 function normalize(body) {
   if (!object(body)) invalid();
   const { action } = body;
+  if (action === 'cancel_own') {
+    exactKeys(body, ['action', 'id', 'capability']);
+    if (!validId(body.id) || !validCapability(body.capability)) invalid();
+    return { action, id: body.id, capabilityHash: hash(body.capability) };
+  }
   if (action === 'reserve') {
     exactKeys(body, ['action', 'id', 'capability', 'items', 'customer', 'shippingId', 'voucherCode', 'paymentMethod']);
     if (!validId(body.id) || !validCapability(body.capability) || !Array.isArray(body.items) || body.items.length < 1 || body.items.length > 100) invalid();

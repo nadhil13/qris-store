@@ -17,8 +17,8 @@
     <link rel="stylesheet"
       href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,400;0,600;0,700;1,400&family=Plus+Jakarta+Sans:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap">
   </noscript>
-  <link rel="stylesheet" href="styles/main.min.css?v=20261228-v34">
-  <link rel="modulepreload" href="scripts/app.min.js?v=20261228-v34">
+  <link rel="stylesheet" href="styles/main.min.css?v=20261228-v35">
+  <link rel="modulepreload" href="scripts/app.min.js?v=20261228-v35">
   <link rel="modulepreload" href="scripts/core/store.js">
   <link rel="modulepreload" href="scripts/core/inventory.js">
   <link rel="modulepreload" href="scripts/core/catalog.js">
@@ -45,7 +45,7 @@
     "currenciesAccepted": "IDR"
   }
   </script>
-  <script defer src="scripts/bootstrap.min.js?v=20261228-v34"></script>
+  <script defer src="scripts/bootstrap.min.js?v=20261228-v35"></script>
 </head>
 
 <body>
@@ -509,6 +509,11 @@
         aria-label="Tutup keranjang">&times;</button>
     </div>
 
+    <button type="button" id="cart-resume" data-action="resumeCart" hidden>
+      <strong>Lanjutkan pembayaran</strong>
+      <span id="cart-resume-info"></span>
+    </button>
+
     <!-- Items List Container -->
     <div class="drawer-items" id="drawer-items">
       <!-- Populated dynamically -->
@@ -630,7 +635,7 @@
       <div class="modal-header">
         <div class="modal-title-group">
           <h2 id="modal-payment-title">Pembayaran Pesanan</h2>
-          <p>Tagihan: <span id="payment-invoice-number"
+          <p>Kode pesanan <span id="payment-invoice-number"
               style="font-family: var(--font-mono); font-weight: 600;">Menyiapkan tagihan</span></p>
         </div>
         <button type="button" class="drawer-close" data-action="closeCheckoutModal"
@@ -699,6 +704,15 @@
             <div class="polling-indicator" role="status">
               <span class="radar-spinner" aria-hidden="true"></span>
               <span id="qris-polling-label">Menunggu konfirmasi pembayaran. Status diperbarui otomatis.</span>
+            </div>
+
+            <div class="payment-followup">
+              <p id="payment-resume-hint">Jika halaman tertutup, buka kembali toko di browser ini dan pilih kode pesanan Anda. Jika sudah bayar, tunggu konfirmasi tanpa membayar ulang.</p>
+              <div class="order-actions">
+                <button type="button" class="btn-secondary" data-action="trackPayment">Lacak pesanan</button>
+                <button type="button" class="cancel-order" id="payment-cancel" data-action="cancelBuyer" hidden>Batalkan pesanan</button>
+              </div>
+              <p id="payment-action-status" role="status"></p>
             </div>
 
             <!-- Mobile buyer QRIS gallery helper -->
@@ -825,6 +839,7 @@
       </div>
 
       <div class="receipt-action-group">
+        <button type="button" class="btn-primary" data-action="trackReceipt">Lacak pesanan</button>
         <button type="button" class="btn-thermal-print" data-action="printThermalReceipt">
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"
             aria-hidden="true">
@@ -914,9 +929,7 @@
       <div class="bottom-sheet-grabber" aria-hidden="true"></div>
       <div class="modal-header" style="padding: 0 0 16px; border-bottom: 1px solid var(--border-hairline);">
         <div>
-          <span
-            style="font-size: 0.78rem; font-weight: 700; text-transform: uppercase; color: var(--accent-terracotta);">Pelacak
-            Langsung</span>
+          <button type="button" class="copy-code" data-action="copyOrderCode">Salin kode pesanan</button>
           <h2 id="tracker-invoice" style="font-family: var(--font-serif); font-size: 1.35rem; font-weight: 700;">
             Pelacak Pesanan</h2>
         </div>
@@ -924,13 +937,22 @@
           aria-label="Tutup pelacak">&times;</button>
       </div>
 
+      <select id="tracker-order-select" aria-label="Pilih pesanan" hidden></select>
+      <p id="tracker-summary"></p>
+      <p id="tracker-current" role="status"></p>
+      <div class="order-actions" id="tracker-payment-actions" hidden>
+        <button type="button" class="btn-primary" id="tracker-resume" data-action="resumeOrder">Lanjutkan pembayaran</button>
+        <button type="button" class="cancel-order" id="tracker-cancel" data-action="cancelBuyer">Batalkan pesanan</button>
+      </div>
+      <p id="tracker-action-status" role="status"></p>
       <div class="tracker-timeline" id="tracker-timeline">
         <!-- Rendered dynamically -->
       </div>
 
       <div class="tracker-step-controls">
         <button type="button" class="btn-secondary" id="tracker-receipt-btn" data-action="viewReceipt" hidden>Lihat struk</button>
-        <button type="button" class="btn-secondary" data-action="clearActiveOrder"
+        <button type="button" class="btn-secondary" id="tracker-refresh" data-action="refreshTracker">Cek status</button>
+        <button type="button" class="btn-secondary" id="tracker-archive" data-action="clearActiveOrder"
           style="font-size: 0.85rem; color: var(--accent-terracotta);">
           Arsipkan
         </button>
@@ -1546,7 +1568,7 @@
   <!-- GSAP Animation Engines (Local; QRCode ESM & jsQR loaded as needed) -->
   <script defer src="scripts/vendor/gsap.min.js"></script>
   <script defer src="scripts/vendor/ScrollTrigger.min.js"></script>
-  <script type="module" src="scripts/app.min.js?v=20261228-v34"></script>
+  <script type="module" src="scripts/app.min.js?v=20261228-v35"></script>
 </body>
 
 </html>

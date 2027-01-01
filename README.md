@@ -1,11 +1,21 @@
+<div align="center">
+
+<img src="docs/images/cover.webp" alt="Atelier Nusantara, demo toko online dengan stok yang ditahan dan QRIS dinamis" width="100%">
+
 # Atelier Nusantara
 
-[![License: MIT](https://img.shields.io/badge/License-MIT-C25E3B.svg)](LICENSE)
-[![CI](https://github.com/nadhil13/qris-store/actions/workflows/ci.yml/badge.svg)](https://github.com/nadhil13/qris-store/actions/workflows/ci.yml)
+Demo toko online: stok ditahan saat checkout, dan nominal QRIS terisi otomatis.
+
+<img src="https://img.shields.io/badge/JavaScript-F7DF1E?style=flat-square&logo=javascript&logoColor=black" alt="JavaScript">
+<img src="https://img.shields.io/badge/Node.js-5FA04E?style=flat-square&logo=nodedotjs&logoColor=white" alt="Node.js">
+<a href="https://github.com/nadhil13/qris-store/actions/workflows/ci.yml"><img src="https://github.com/nadhil13/qris-store/actions/workflows/ci.yml/badge.svg" alt="Status CI"></a>
+<a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-2EA44F?style=flat-square" alt="License: MIT"></a>
+
+<a href="https://qris-store.vercel.app/"><b>Demo</b></a> &nbsp;·&nbsp; <a href="#yang-tersedia">Fitur</a> &nbsp;·&nbsp; <a href="ARCHITECTURE.md">Arsitektur</a> &nbsp;·&nbsp; <a href="API.md">API</a> &nbsp;·&nbsp; <a href="DEPLOYMENT.md">Deployment</a>
+
+</div>
 
 Atelier Nusantara adalah toko daring untuk makanan, minuman, kriya, fashion, gadget, dan produk digital. Halaman toko memakai JavaScript di browser. API Node menangani reservasi stok, pesanan, pengaturan toko dan konfirmasi pembayaran.
-
-![Atelier Nusantara storefront](page-shot.png)
 
 ## Yang tersedia
 
@@ -134,3 +144,5 @@ Kode milik proyek ini dirilis di bawah [MIT License](LICENSE). Library pihak ket
 ## Kontak dan kontribusi
 
 Perubahan yang memperbaiki aksesibilitas, ketahanan state, dokumentasi, dan pemisahan yang jelas antara demo frontend dan layanan produksi sangat diterima. Untuk perubahan besar, jelaskan masalah yang diselesaikan dan dampaknya pada alur storefront sebelum membuka pull request.
+
+Pembuat: **Muhammad Nadhil Arsy Al-Wafi** &nbsp;·&nbsp; [Portfolio](https://nadhil-portfolio-five.vercel.app/) &nbsp;·&nbsp; [LinkedIn](https://www.linkedin.com/in/muhammadnadhilarsy/) &nbsp;·&nbsp; [nadhilarsy@gmail.com](mailto:nadhilarsy@gmail.com)

@@ -1,5 +1,5 @@
 import { createHash, timingSafeEqual } from 'node:crypto';
-import { inventoryCommand as kvCommand } from './lib/inventory-kv.js';
+import { inventoryCommand as kvCommand } from './lib/_inventory-kv.js';
 import { authorizeInventoryAdmin, batchInventory } from './inventory.js';
 
 const MAX_WEBHOOK_BODY = 16 * 1024;
@@ -253,7 +253,7 @@ function getKVConfig() {
   return null;
 }
 
-import { changed, review } from './lib/ledger.js';
+import { changed, review } from './lib/_ledger.js';
 
 export default async function handler(req, res, { localExecutor } = {}) {
   const receivedAt = Date.now();

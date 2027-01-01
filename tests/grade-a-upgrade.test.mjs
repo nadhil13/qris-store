@@ -129,7 +129,7 @@ test('API handlers use no-cache on public GET reads for BFCache while keeping no
     await inventoryHandler({ method: 'GET', url: '/api/inventory?action=list', query: { action: 'list' }, headers: {} }, iList);
     assert.equal(iList.headers['Cache-Control'], 'no-store');
 
-    const { createLocalInventoryEngine } = await import('../api/lib/local-inventory.js');
+    const { createLocalInventoryEngine } = await import('../api/lib/_local-inventory.js');
     const localInv = createLocalInventoryEngine();
     const lStock = createRes();
     localInv({ method: 'GET', url: '/api/inventory?action=stock', query: { action: 'stock' }, headers: {} }, lStock);

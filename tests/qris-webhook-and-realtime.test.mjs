@@ -115,7 +115,7 @@ test('parseIndonesianAmount extracts Rupiah totals from GoPay Merchant notificat
 
 test('qris-webhook fails closed without secret/auth before reading body and confirms unique-code & single matching orders', async () => {
   const { default: webhookHandler } = await import('../api/qris-webhook.js');
-  const { createLocalInventoryEngine } = await import('../api/lib/local-inventory.js');
+  const { createLocalInventoryEngine } = await import('../api/lib/_local-inventory.js');
   const { PRODUCTS } = await import('../scripts/core/catalog.js');
 
   let storedSettings = {

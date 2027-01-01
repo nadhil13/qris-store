@@ -9,7 +9,7 @@ Jika deployment memasang `KV_REST_API_URL`/`KV_REST_API_TOKEN` (Vercel KV) atau 
 - Nama pemesan, nomor WhatsApp, dan alamat atau catatan lokasi.
 - Isi keranjang, varian, kode voucher, metode pengiriman, dan total tagihan.
 - Metode pembayaran, payload QRIS, waktu pembayaran dikonfirmasi, dan riwayat status (timeline).
-- Reservasi stok. Stok ditahan 10 menit (`expiresAt = now + 600000` di `api/lib/inventory-script.js`). Pesanan yang tidak dibayar dalam batas itu diubah ke status `expired` dan stoknya dikembalikan.
+- Reservasi stok. Stok ditahan 10 menit (`expiresAt = now + 600000` di `api/lib/_inventory-script.js`). Pesanan yang tidak dibayar dalam batas itu diubah ke status `expired` dan stoknya dikembalikan.
 
 Kode belum menghapus pesanan yang sudah selesai, dibatalkan, atau kedaluwarsa. Data tetap ada di Redis sampai pemilik deployment menghapusnya. `api/settings.js` menyimpan pengaturan toko (bukan data pembeli) di Redis yang sama.
 

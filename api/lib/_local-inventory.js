@@ -3,8 +3,8 @@ import { estimateShipping, quotePromotions } from '../../scripts/core/offers.js'
 import { localOffers } from '../offers.js';
 import { getInMemorySettings } from '../settings.js';
 import { parseInventoryInput, parseStaffInventoryInput, setInventoryHeaders } from '../inventory.js';
-import { changed } from './ledger.js';
-import { recordInventoryActivity } from './operations-store.js';
+import { changed } from './_ledger.js';
+import { recordInventoryActivity } from './_operations-store.js';
 
 const RECLAIM_LIMIT = 128;
 const RECORD_LIMIT = 5000;

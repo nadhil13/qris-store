@@ -3,8 +3,8 @@ import { test } from 'node:test';
 import { randomUUID } from 'node:crypto';
 import offers, { localOffers } from '../api/offers.js';
 import { INVENTORY_SCRIPT, parseInventoryInput } from '../api/inventory.js';
-import { createLocalInventoryEngine } from '../api/lib/local-inventory.js';
-import { inventoryCommand } from '../api/lib/inventory-kv.js';
+import { createLocalInventoryEngine } from '../api/lib/_local-inventory.js';
+import { inventoryCommand } from '../api/lib/_inventory-kv.js';
 import { calculateDiscount, estimateShipping } from '../scripts/core/offers.js';
 
 const env = process.env;

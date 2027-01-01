@@ -24,7 +24,7 @@ test('Revision 1 & 2: Buyer payment modal removes Salin String QRIS, Dinamis/Sta
 
 test('Revision 3 & 4: Backend inventory supports requiresShipping, storewide courier flags, and cancelling expired/completed orders', async () => {
   const [{ createLocalInventoryEngine }, { parseInventoryInput, INVENTORY_COMMERCE }, apiSettings] = await Promise.all([
-    import(`../api/lib/local-inventory.js?rev=${Date.now()}`),
+    import(`../api/lib/_local-inventory.js?rev=${Date.now()}`),
     import(`../api/inventory.js?rev=${Date.now()}`),
     import(`../api/settings.js?rev=${Date.now()}`)
   ]);

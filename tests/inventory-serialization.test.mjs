@@ -6,8 +6,8 @@ import net from 'node:net';
 import path from 'node:path';
 import { tmpdir } from 'node:os';
 import { randomUUID } from 'node:crypto';
-import { INVENTORY_SCRIPT } from '../api/lib/inventory-script.js';
-import { createLocalInventoryEngine } from '../api/lib/local-inventory.js';
+import { INVENTORY_SCRIPT } from '../api/lib/_inventory-script.js';
+import { createLocalInventoryEngine } from '../api/lib/_local-inventory.js';
 import { redisCommand } from './helpers/redis-rest-bridge.mjs';
 
 let redis, directory, port, exited;

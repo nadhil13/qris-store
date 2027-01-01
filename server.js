@@ -18,7 +18,7 @@ import settingsHandler from './api/settings.js';
 import ordersHandler from './api/orders.js';
 import inventoryHandler, { authorizeInventoryAdmin } from './api/inventory.js';
 import qrisWebhookHandler from './api/qris-webhook.js';
-import { createLocalInventoryEngine } from './api/lib/local-inventory.js';
+import { createLocalInventoryEngine } from './api/lib/_local-inventory.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);

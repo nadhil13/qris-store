@@ -14,7 +14,7 @@ function extractRootBlock(source) {
 
 test('P0 #1: settings MERGE_SETTINGS_SCRIPT and inventory script align on QRIS Redis schema', async () => {
   const settingsSource = await read('api/settings.js');
-  const inventoryLuaSource = await read('api/lib/inventory-script.js');
+  const inventoryLuaSource = await read('api/lib/_inventory-script.js');
 
   assert.match(
     settingsSource,

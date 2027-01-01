@@ -58,7 +58,7 @@ function request(url, { method = 'GET', body, chunked = false, headers = {}, tar
     req.end();
   });
 }
-for (const url of ['/.git/HEAD', '/api/settings.js', '/api/orders.js', '/api/inventory.js', '/api/lib/inventory-script.js', '/server.js', '/tests/orders-api.test.mjs', '/README.md', '/.env', '/scripts/../server.js']) {
+for (const url of ['/.git/HEAD', '/api/settings.js', '/api/orders.js', '/api/inventory.js', '/api/lib/inventory-script.js', '/api/lib/_inventory-script.js', '/server.js', '/tests/orders-api.test.mjs', '/README.md', '/.env', '/scripts/../server.js']) {
   test(`private repository path is not public: ${url}`, async () => {
     assert.equal((await request(url)).status, 404);
   });

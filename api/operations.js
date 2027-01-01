@@ -2,7 +2,7 @@ import { authorizeInventoryAdmin, setInventoryHeaders } from './inventory.js';
 import {
   identifyCashier, createCashier, revokeCashier, readOperations,
   recordActivity, saveCost, saveThreshold, saveExpense
-} from './lib/operations-store.js';
+} from './lib/_operations-store.js';
 
 export { recordActivity };
 

@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { EventEmitter } from 'node:events';
-import { inventoryCommand } from './inventory-kv.js';
+import { inventoryCommand } from './_inventory-kv.js';
 
 export const bus = new EventEmitter().setMaxListeners(0);
 export const channel = id => id ? 'atelier.order.' + id : 'atelier.admin';

@@ -1,8 +1,8 @@
 import { createHash, timingSafeEqual } from 'node:crypto';
-import { INVENTORY_SCRIPT } from './lib/inventory-script.js';
-import { inventoryCommand } from './lib/inventory-kv.js';
-import { changed } from './lib/ledger.js';
-import { identifyCashier, recordInventoryActivity } from './lib/operations-store.js';
+import { INVENTORY_SCRIPT } from './lib/_inventory-script.js';
+import { inventoryCommand } from './lib/_inventory-kv.js';
+import { changed } from './lib/_ledger.js';
+import { identifyCashier, recordInventoryActivity } from './lib/_operations-store.js';
 import { PRODUCTS as SEED_PRODUCTS } from '../scripts/core/catalog.js';
 export { INVENTORY_SCRIPT };
 

@@ -1,5 +1,5 @@
 import { createHash, randomBytes } from 'node:crypto';
-import { inventoryCommand } from './lib/inventory-kv.js';
+import { inventoryCommand } from './lib/_inventory-kv.js';
 
 const ttl = 30 * 86400;
 const local = new Map();

@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
-import { inventoryCommand } from '../api/lib/inventory-kv.js';
+import { inventoryCommand } from '../api/lib/_inventory-kv.js';
 
 test('Redis REST queue limits concurrency and releases slots after failed commands', async t => {
   let active = 0, peak = 0, calls = 0;

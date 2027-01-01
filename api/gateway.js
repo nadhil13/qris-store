@@ -1,5 +1,5 @@
 import { createHash, timingSafeEqual } from 'node:crypto';
-import { bodyOf, command, storage, ownedOrder, execute, review, changed } from './lib/ledger.js';
+import { bodyOf, command, storage, ownedOrder, execute, review, changed } from './lib/_ledger.js';
 
 const sessions = new Map();
 const pending = new Map();

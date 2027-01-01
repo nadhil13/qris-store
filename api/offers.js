@@ -1,6 +1,6 @@
 import { authorizeInventoryAdmin, INVENTORY_COMMERCE, setInventoryHeaders } from './inventory.js';
-import { recordActivity } from './lib/operations-store.js';
-import { inventoryCommand } from './lib/inventory-kv.js';
+import { recordActivity } from './lib/_operations-store.js';
+import { inventoryCommand } from './lib/_inventory-kv.js';
 
 const defaults = { revision: 0, banner: '', vouchers: INVENTORY_COMMERCE.vouchers, flash: null, zones: [] };
 export const localOffers = { config: defaults, uses: {} };

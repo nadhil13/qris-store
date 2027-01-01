@@ -7,7 +7,7 @@ import vm from 'node:vm';
 const read = (rel) => readFileSync(new URL(`../${rel}`, import.meta.url), 'utf8');
 
 test('A1: inventory-script Lua & handlers supply seedProducts on Redis cold-start without clobbering []', async () => {
-  const scriptSrc = read('api/lib/inventory-script.js');
+  const scriptSrc = read('api/lib/_inventory-script.js');
   assert.match(scriptSrc, /local settings=settingsRaw and decode\(settingsRaw\) or \{\}/);
   assert.match(scriptSrc, /if products==nil or products==cjson\.null then products=input\.seedProducts end/);
 

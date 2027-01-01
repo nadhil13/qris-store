@@ -12,6 +12,7 @@ const suites = [
   'frontend-recovery.test.mjs',
   'frontend-ui-recovery.test.mjs',
   'production-mode.test.mjs',
+  'vercel-routes.test.mjs',
   'qris-webhook-and-realtime.test.mjs'
 ];
 const result = spawnSync(process.execPath, ['--test', ...suites.map(name => 'tests/' + name)], {

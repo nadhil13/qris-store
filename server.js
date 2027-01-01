@@ -2,6 +2,18 @@ import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import offersHandler from './api/offers.js';
+import cartHandler from './api/cart-sync.js';
+import operationsHandler from './api/operations.js';
+import eventsHandler from './api/events.js';
+import historyHandler from './api/history.js';
+import gatewayHandler from './api/gateway.js';
+
+const services = new Map([
+  ['offers',offersHandler],['cart-sync',cartHandler],['operations',operationsHandler],
+  ['events',eventsHandler],['history',historyHandler],['gateway',gatewayHandler]
+]);
+
 import settingsHandler from './api/settings.js';
 import ordersHandler from './api/orders.js';
 import inventoryHandler, { authorizeInventoryAdmin } from './api/inventory.js';
@@ -138,6 +150,12 @@ export async function handleRequest(req, res) {
       res.setHeader('Referrer-Policy', 'no-referrer');
       res.setHeader('X-Content-Type-Options', 'nosniff');
       res.setHeader('X-Frame-Options', 'DENY');
+    }
+    const service = pathname.startsWith('/api/') && services.get(pathname.slice(5).replace(/\/$/,''));
+    if (service) {
+      adaptServerless(req,res,await parseBody(req));
+      await service(req,res,isLocalDevWithoutKV() ? {localExecutor:localInventoryHandler.execute} : undefined);
+      return;
     }
     if (pathname === '/api/inventory' || pathname === '/api/inventory/') {
       adaptServerless(req, res, await parseBody(req));

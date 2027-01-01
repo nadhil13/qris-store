@@ -46,6 +46,9 @@ import {
 } from './core/inventory.js';
 import { getAdminSessionVersion, inventoryAdminHeaders, onAdminLogout } from './core/auth.js';
 
+import { streaming } from './core/live.js';
+import { markSeen } from './core/intelligence.js';
+
 let host = null;
 let logoutHookBound = false;
 
@@ -89,6 +92,7 @@ export async function submitAdminLogin(event) {
   }
   if (errorEl) errorEl.style.display = 'none';
   host.state.adminAuthenticated = true;
+  host.state.adminRole = password.startsWith('kasir_') ? 'cashier' : 'owner';
   host.closeAdminLoginModal();
   openAdminDashboardModal();
   host.sfx.playSuccess();
@@ -186,7 +190,7 @@ export function openAdminDashboardModal() {
   const modal = document.getElementById('admin-dashboard-modal-backdrop');
   if (modal) {
     host.overlays().open(modal, closeAdminDashboardModal);
-    switchAdminSection('overview');
+    switchAdminSection(host.state.adminRole === 'cashier' ? 'operations' : 'overview');
     adminOrdersSyncState = 'loading';
     setAdminOrdersError('');
     refreshAdminDashboard();
@@ -212,9 +216,12 @@ export function closeAdminDashboardModal() {
 }
 
 export function switchAdminSection(sectionName, invoice) {
+  const cashier = host.state.adminRole === 'cashier';
+  if (cashier && !['operations','orders'].includes(sectionName)) sectionName = 'operations';
   const changed = host.state.activeAdminSection !== sectionName;
   host.state.activeAdminSection = sectionName;
   document.querySelectorAll('.admin-section-nav-item').forEach((btn) => {
+    btn.hidden = cashier && !['operations','orders'].includes(btn.dataset.adminSection);
     const active = btn.dataset.adminSection === sectionName;
     btn.classList.toggle('active', active);
     if (active) {
@@ -315,7 +322,7 @@ function renderWebhookStatusBadge() {
 }
 
 export async function checkWebhookStatus({ manual = false, background = false } = {}) {
-  if (!hasInventoryAdminToken() || typeof fetch !== 'function' || (background && webhookRequest)) return adminWebhookStatus;
+  if (host?.state.adminRole === 'cashier' || !hasInventoryAdminToken() || typeof fetch !== 'function' || (background && webhookRequest)) return adminWebhookStatus;
   const session = getAdminSessionVersion();
   webhookRequest?.abort();
   const controller = new AbortController();
@@ -441,6 +448,7 @@ function syncAdminOrderAlerts(orders) {
     freshPaidOrders.forEach((o) => recentAlertOrderIds.add(o.id));
     renderAdminLiveAlert('paid', freshPaidOrders[0], freshPaidOrders.length - 1);
     host.triggerPaymentAlert(freshPaidOrders[0]);
+    if (host.state.adminRole !== 'cashier' && !document.hidden && document.getElementById('admin-dashboard-modal-backdrop')?.classList?.contains?.('open')) freshPaidOrders.forEach(o=>markSeen(o.id));
     if (host.state.activeAdminSection === 'payments') checkWebhookStatus();
   } else if (freshOrders.length > 0) {
     freshOrders.forEach((o) => recentAlertOrderIds.add(o.id));
@@ -585,7 +593,7 @@ export function refreshAdminDashboard() {
     } else if (adminOrdersSyncState === 'error') {
       syncStatus.textContent = 'Gagal sinkronisasi server · data lokal ditampilkan';
     } else {
-      syncStatus.textContent = 'Cek pesanan tiap detik';
+      syncStatus.textContent = streaming('admin') ? 'Terhubung langsung' : 'Sinkronisasi berkala';
     }
   }
 
@@ -628,7 +636,9 @@ function renderAdminOrderTable() {
     const isNewAlert = recentAlertOrderIds.has(o.id);
 
     let actionBtn = '';
-    if (isAwaiting) {
+    if (isAwaiting && o.payment?.gateway) {
+      actionBtn = '<span>Menunggu Midtrans</span>';
+    } else if (isAwaiting) {
       actionBtn = `<button type="button" class="btn-admin-action" style="background:var(--brand-forest); color:#fff;" data-action="admin-confirm-payment" data-order-id="${escapeHTML(o.id)}">Konfirmasi Lunas</button>`;
     } else if (!isComplete) {
       actionBtn = `<button type="button" class="btn-admin-action" data-action="admin-advance-order" data-invoice="${escapeHTML(o.invoice)}">Majukan status</button>`;
@@ -639,7 +649,7 @@ function renderAdminOrderTable() {
     } else {
       actionBtn = `<span style="font-size:0.78rem; color:var(--ink-secondary);">Selesai</span>`;
     }
-    if (o.status !== STATUS.CANCELLED) {
+    if (host.state.adminRole !== 'cashier' && o.status !== STATUS.CANCELLED) {
       actionBtn += `<button type="button" class="btn-admin-action" data-action="admin-cancel-order" data-order-id="${escapeHTML(o.id)}">Batalkan</button>`;
     }
 

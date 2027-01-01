@@ -17,8 +17,11 @@
     <link rel="stylesheet"
       href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,400;0,600;0,700;1,400&family=Plus+Jakarta+Sans:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap">
   </noscript>
-  <link rel="stylesheet" href="styles/main.min.css?v=20270101-v36">
-  <link rel="modulepreload" href="scripts/app.min.js?v=20270101-v36">
+  <link rel="stylesheet" href="styles/main.min.css?v=20270101-v37">
+  <link rel="stylesheet" href="styles/offers.css?v=20270101-v37">
+  <link rel="stylesheet" href="styles/intelligence.css?v=20270101-v37">
+  <link rel="stylesheet" href="styles/buyer.css?v=20270101-v37">
+  <link rel="modulepreload" href="scripts/app.min.js?v=20270101-v37">
   <link rel="modulepreload" href="scripts/core/store.js">
   <link rel="modulepreload" href="scripts/core/inventory.js">
   <link rel="modulepreload" href="scripts/core/catalog.js">
@@ -45,7 +48,7 @@
     "currenciesAccepted": "IDR"
   }
   </script>
-  <script defer src="scripts/bootstrap.min.js?v=20270101-v36"></script>
+  <script defer src="scripts/bootstrap.min.js?v=20270101-v37"></script>
 </head>
 
 <body>
@@ -982,8 +985,7 @@
             <rect x="3" y="11" width="18" height="11" rx="2" />
             <path d="M7 11V7a5 5 0 0 1 10 0v4" />
           </svg></div>
-        <p class="admin-auth-copy">Gunakan token INVENTORY_ADMIN_TOKEN dari pengelola server. Akses diverifikasi oleh
-          backend; token hanya disimpan dalam memori halaman ini.</p>
+        <p class="admin-auth-copy">Masukkan token pemilik toko (INVENTORY_ADMIN_TOKEN) atau kunci akun kasir. Token hanya disimpan selama sesi ini.</p>
 
         <form id="admin-login-form" data-submit="submitAdminLogin" style="margin: 0;">
           <div class="admin-auth-field">
@@ -1046,6 +1048,8 @@
               <span>Pesanan</span>
               <span class="admin-nav-badge" id="admin-orders-nav-badge" hidden>0</span>
             </button>
+            <button type="button" class="admin-section-nav-item" data-admin-section="intelligence" data-action="switchAdminSection">Riwayat pembayaran</button>
+            <button type="button" class="admin-section-nav-item" data-admin-section="operations" data-action="switchAdminSection">Laporan &amp; kasir</button>
             <button type="button" class="admin-section-nav-item" data-admin-section="catalog"
               data-action="switchAdminSection">Katalog</button>
             <button type="button" class="admin-section-nav-item" data-admin-section="storefront"
@@ -1208,6 +1212,14 @@
               </div>
             </section>
 
+            <section id="admin-section-intelligence" class="admin-section-view" aria-labelledby="intel-title" hidden>
+              <div class="admin-section-heading"><div><h3 id="intel-title">Riwayat pembayaran</h3><p>Payment Intelligence Dashboard · Waktu Indonesia Barat</p></div></div>
+              <div id="payment-history"></div>
+            </section>
+            <section id="admin-section-operations" class="admin-section-view" aria-labelledby="ops-title" hidden>
+              <div class="admin-section-heading"><h3 id="ops-title">Operasional toko</h3></div>
+              <div id="admin-operations"></div>
+            </section>
             <section id="admin-section-catalog" class="admin-section-view" aria-labelledby="admin-catalog-section-title"
               hidden>
               <h3 id="admin-catalog-section-title" class="sr-only">Katalog</h3>
@@ -1567,7 +1579,7 @@
   <!-- GSAP Animation Engines (Local; QRCode ESM & jsQR loaded as needed) -->
   <script defer src="scripts/vendor/gsap.min.js"></script>
   <script defer src="scripts/vendor/ScrollTrigger.min.js"></script>
-  <script type="module" src="scripts/app.min.js?v=20270101-v36"></script>
+  <script type="module" src="scripts/app.min.js?v=20270101-v37"></script>
 </body>
 
 </html>

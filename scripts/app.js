@@ -6,6 +6,12 @@ import {
 } from './core/catalog.js';
 import { createModalManager, createDialogService, bindTabs } from './core/dialogs.js';
 
+import { initBuyer } from './core/buyer.js';
+import { initOffers, availableVouchers, estimateShipping, discountedTotals, refreshOffers } from './core/offers.js';
+import { initOperations } from './core/operations.js';
+import { initLive, streaming } from './core/live.js';
+import { initIntelligence, refreshHistory, markDisplay, showGateway } from './core/intelligence.js';
+
 let modalManager;
 let modalManagerDoc;
 let dialogService;
@@ -37,7 +43,6 @@ import {
   removeLine,
   resolveLines,
   findVoucher,
-  computeTotals,
   isDigitalOnly,
   isStrictDigitalOnly,
   productRequiresShipping
@@ -905,6 +910,7 @@ export function selectShippingMethod(methodId) {
 }
 
 export function updateCustomerInfo() {
+  const previousAddress = state.customer.address;
   const nameEl = document.getElementById('customer-name');
   const phoneEl = document.getElementById('customer-phone');
   const addrEl = document.getElementById('customer-address');
@@ -914,6 +920,7 @@ export function updateCustomerInfo() {
     address: addrEl ? addrEl.value.trim() : state.customer.address
   };
   clearCustomerErrors();
+  if (state.customer.address !== previousAddress) updateCartUI();
 }
 
 function setCustomerFieldError(field, message) {
@@ -986,7 +993,7 @@ export function applyVoucher() {
   if (!input) return;
   const code = input.value.trim().toUpperCase();
   const settings = getSettings();
-  const found = findVoucher(code, settings.vouchers);
+  const found = findVoucher(code, availableVouchers(settings.vouchers));
 
   if (found) {
     state.activeVoucherCode = found.code;
@@ -1026,12 +1033,12 @@ export function getCalculatedCart() {
   const settings = getSettings();
   const purchasable = lines.filter((l) => l.available);
   const digitalOnly = isDigitalOnly(purchasable);
-  const availableShipping = resolveAvailableShippingMethods(settings, purchasable);
+  const availableShipping = estimateShipping(resolveAvailableShippingMethods(settings, purchasable), state.customer?.address);
   const chosen = availableShipping.find((s) => s.id === state.activeShippingId) || availableShipping[0];
   if (!digitalOnly && chosen && chosen.id !== state.activeShippingId) state.activeShippingId = chosen.id;
   const activeShipping = chosen;
-  const voucher = state.activeVoucherCode ? { code: state.activeVoucherCode, percent: state.voucherDiscountPercent } : null;
-  const totals = computeTotals({
+  const voucher = findVoucher(state.activeVoucherCode, availableVouchers(settings.vouchers));
+  const totals = discountedTotals({
     lines,
     shipping: activeShipping,
     voucher,
@@ -1212,7 +1219,7 @@ export function updateCartUI() {
     if (totals.discount > 0) {
       discountRow.style.display = 'flex';
       discountEl.textContent = `- ${formatIDR(totals.discount)}`;
-      if (discountLabel && voucher) discountLabel.textContent = `Diskon ${voucher.code} (${voucher.percent}%)`;
+      if (discountLabel) discountLabel.textContent = totals.discountLabel;
     } else {
       discountRow.style.display = 'none';
     }
@@ -1312,17 +1319,20 @@ function setCheckoutPending(value) {
   }
 }
 async function reserveCheckout(method, activeShipping) {
-  const pending = getPendingReservation();
-  if (pending) {
-    showToast('Memulihkan reservasi sebelumnya dengan data asli, bukan membuat pesanan baru.');
-    const { action, id, capability, ...original } = pending.payload;
-    return reserveInventory(original);
-  }
-  return reserveInventory({
-    items: state.cart.map(line => ({ productId: line.productId, variant: line.variant || '', qty: line.qty, note: line.note || '' })),
-    customer: { ...state.customer }, shippingId: activeShipping?.id || 'digital',
-    voucherCode: state.activeVoucherCode || '', paymentMethod: method
-  });
+  try {
+    const pending = getPendingReservation();
+    if (pending) {
+      showToast('Memulihkan reservasi sebelumnya dengan data asli, bukan membuat pesanan baru.');
+      const { action, id, capability, ...original } = pending.payload;
+      return await reserveInventory(original);
+    }
+    return await reserveInventory({
+      expectedTotal: getCalculatedCart().totals.total,
+      items: state.cart.map(line => ({ productId: line.productId, variant: line.variant || '', qty: line.qty, note: line.note || '' })),
+      customer: { ...state.customer }, shippingId: activeShipping?.id || 'digital',
+      voucherCode: state.activeVoucherCode || '', paymentMethod: method
+    });
+  } finally { void refreshOffers(); }
 }
 
 export async function openCheckoutModal(existingOrderId = null) {
@@ -1500,6 +1510,12 @@ function renderCheckoutView(order) {
   const banner = document.getElementById('payment-expired-banner');
   const polling = document.querySelector('.polling-indicator');
   const clockEl = document.getElementById('payment-countdown-clock');
+  const hosted = order.payment?.gateway === 'midtrans';
+  document.getElementById('qris-svg-container')?.classList?.toggle?.('hosted',hosted);
+  for (const selector of ['.payment-tabs','#view-qris .simulator-actions','.qris-national-logo']) {
+    const control = document.querySelector(selector);
+    if (control?.style) control.style.display = hosted ? 'none' : '';
+  }
   const msLeft = remainingMs(order, getServerNow());
   const cancelled = order.status === STATUS.CANCELLED;
   setPaymentControls(order.status === STATUS.AWAITING && msLeft > 0);
@@ -1532,6 +1548,11 @@ function renderCheckoutView(order) {
     disablePaymentCode('Kode QRIS tidak bisa digunakan lagi.');
     return;
   }
+  if (order?.payment?.gateway === 'midtrans') {
+    disablePaymentCode('');
+    showGateway(order);
+    return;
+  }
   let rawStatic;
   try { rawStatic = paymentStaticPayload(order, settings.qris.payload || DEMO_STATIC_QRIS); }
   catch (error) { showPaymentSnapshotError(error); return; }
@@ -1558,6 +1579,11 @@ export function switchQRISDisplayMode(mode = 'dynamic', explicitOrder = null) {
     return;
   }
   const settings = getSettings();
+  if (order?.payment?.gateway === 'midtrans') {
+    disablePaymentCode('');
+    showGateway(order);
+    return;
+  }
   let rawStatic;
   try { rawStatic = paymentStaticPayload(order, settings.qris.payload || DEMO_STATIC_QRIS); }
   catch (error) { showPaymentSnapshotError(error); return; }
@@ -1593,6 +1619,7 @@ export function switchQRISDisplayMode(mode = 'dynamic', explicitOrder = null) {
       const svg = renderQRCodeSVG(payload, { label: 'Kode QRIS Pembayaran', size: 236 });
       if (svg && svg.includes('<svg')) {
         qrContainer.innerHTML = svg;
+        if (order) markDisplay(order.id);
       } else {
         throw new Error('SVG output invalid');
       }
@@ -1601,6 +1628,7 @@ export function switchQRISDisplayMode(mode = 'dynamic', explicitOrder = null) {
       qrContainer.innerHTML = '<canvas class="qr-canvas" style="display:block; width:100%; height:100%; aspect-ratio:1/1;"></canvas>';
       const canvasEl = qrContainer.querySelector('canvas');
       const rendered = renderQRCodeCanvas(canvasEl, payload, { size: 236 });
+      if (rendered && order) markDisplay(order.id);
       if (!rendered) {
         qrContainer.innerHTML = '<div class="qr-fallback" style="padding:15px; font-size:0.82rem; text-align:center; color:#374151;">Gagal membuat kode QRIS di perangkat ini. Muat ulang halaman atau hubungi toko lewat WhatsApp.</div>';
       }
@@ -1804,6 +1832,8 @@ export function closeCheckoutModal() {
 
 function paymentMethodLabel(order, desc) {
   const method = order?.payment?.method;
+  if (method === 'cash') return 'Tunai';
+  if (order?.payment?.gateway === 'midtrans') return 'Midtrans';
   if (method === 'va') return 'Virtual Account';
   if (method === 'whatsapp') return 'Konfirmasi via WhatsApp';
   const acquirer = acquirerLabel(desc?.acquirer);
@@ -2311,7 +2341,7 @@ export async function ensureAdminUI() {
     const basePath = metaUrl.split("?")[0];
     const query = metaUrl.includes("?") ? `?${metaUrl.split("?")[1]}` : "";
     const target = basePath.endsWith(".min.js")
-      ? "./admin-ui.min.js?v=20270101-v36"
+      ? "./admin-ui.min.js?v=20270101-v37"
       : `./admin-ui.js${query}`;
     adminModulePromise = import(target).then((mod) => {
       adminModule = mod;
@@ -3981,6 +4011,14 @@ function initApp() {
   updateOrderTrackerDockUI();
   initEventBindings();
   initRealtimeSync();
+  const interactive = typeof MutationObserver === 'function' && document.getElementById('admin-operations');
+  if (interactive) {
+    const host = { state,renderCatalog,updateCartUI,openCartDrawer,showToast,openOrderTrackerModal,openQuickView,addToCart,openReceipt,overlays,showDialog,switchAdminSection };
+    initBuyer(host);
+    initOffers(host);
+    initOperations(host);
+    initIntelligence(host);
+  }
   if (typeof window !== 'undefined') {
     if (window.location?.hash === '#privasi') toggleFooterPrivacy(true);
     window.addEventListener?.('hashchange', () => {
@@ -3999,20 +4037,23 @@ function initApp() {
         watchedOrderId: state.activeOrderStopWatch ? state.activeCheckoutOrderId : null
       });
       if (admin && synced) adminModule?.reportAdminOrderSync?.();
+      return synced;
     } catch (error) {
       if (admin) adminModule?.reportAdminOrderSync?.(error);
     }
   };
+  if (interactive) initLive(state,syncStockAndOrders,refreshHistory);
   syncStockAndOrders();
   setInterval(() => {
     if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
     pollTick++;
     const dashboard = state.adminAuthenticated && isModalVisible('admin-dashboard-modal-backdrop');
     const tracking = isModalVisible('order-tracker-modal-backdrop');
-    if (dashboard || tracking || pollTick % 6 === 0 || (pollTick % 2 === 0 && !state.activeOrderStopWatch
+    if ((dashboard && (!streaming('admin') || pollTick % 3 === 0)) || (tracking && !streaming(state.activeTrackerOrderId)) || pollTick % 6 === 0 || (pollTick % 2 === 0 && !state.activeOrderStopWatch
       && getOrders().some(o => o.status === STATUS.AWAITING && o.payment?.method === 'qris'))) {
       syncStockAndOrders();
     }
+    if (dashboard && state.activeAdminSection === 'intelligence' && !streaming('admin') && pollTick % 6 === 0) refreshHistory();
     if (dashboard && state.activeAdminSection === 'payments' && pollTick % 4 === 0) {
       adminModule?.checkWebhookStatus({ background: true });
     }
@@ -4021,7 +4062,7 @@ function initApp() {
   const syncCloudState = ({ inventory = false, orders = false } = {}) => {
     if (inventory) syncStockAndOrders();
     syncSettingsWithCloud().catch(() => { });
-    if (orders && hasInventoryAdminToken()) {
+    if (orders && state.adminRole !== 'cashier' && hasInventoryAdminToken()) {
       syncOrdersWithCloud().catch(() => { });
     }
   };

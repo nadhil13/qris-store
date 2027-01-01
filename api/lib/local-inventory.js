@@ -1,6 +1,10 @@
 import { PRODUCTS as SEED_PRODUCTS } from '../../scripts/core/catalog.js';
+import { estimateShipping, quotePromotions } from '../../scripts/core/offers.js';
+import { localOffers } from '../offers.js';
 import { getInMemorySettings } from '../settings.js';
-import { parseInventoryInput, setInventoryHeaders } from '../inventory.js';
+import { parseInventoryInput, parseStaffInventoryInput, setInventoryHeaders } from '../inventory.js';
+import { changed } from './ledger.js';
+import { recordInventoryActivity } from './operations-store.js';
 
 const RECLAIM_LIMIT = 128;
 const RECORD_LIMIT = 5000;
@@ -45,6 +49,7 @@ function resolveCatalog(settings) {
 
 export function createLocalInventoryEngine({ getSettings = getInMemorySettings, nowFn = () => Date.now() } = {}) {
   let state = null;
+  const archive = new Map();
 
   function ensureState(catalog) {
     if (!state) {
@@ -73,6 +78,11 @@ export function createLocalInventoryEngine({ getSettings = getInMemorySettings, 
   }
 
   function transition(order, status, now, note = '') {
+    const entry = state.orders[order.id];
+    if ((status === 'cancelled' || status === 'expired') && entry.offerKeys) {
+      for (const key of entry.offerKeys) state.offerUses[key]--;
+      delete entry.offerKeys;
+    }
     state.orders[order.id].changedRevision = state.revision + 1;
     const updatedAt = Math.max(now, Number(order.updatedAt || 0) + 1);
     order.status = status;
@@ -130,7 +140,15 @@ export function createLocalInventoryEngine({ getSettings = getInMemorySettings, 
       return { ok: true, orders, stock: snapshot(now), reclaimPending };
     }
 
-    const existingRecord = state.orders[input.id];
+    if (input.action === 'history') {
+      const matches = [...archive.values(), ...Object.values(state.orders)]
+        .filter(({order:o}) => (!input.status || o.status === input.status) && o.createdAt >= input.start &&
+          o.createdAt < input.untilMs && o.invoice.toLowerCase().includes(input.q))
+        .sort((a,b) => b.sequence - a.sequence);
+      return { ok:true, total:matches.length, revision:state.revision, archived:archive.size,
+        orders:matches.slice(input.offset,input.offset + input.limit).map(r => clone(r.order)) };
+    }
+    const existingRecord = state.orders[input.id] || (['order','reserve'].includes(input.action) && archive.get(input.id));
     if (input.action === 'order') {
       if (!existingRecord || existingRecord.capabilityHash !== input.capabilityHash) return fail('ORDER_NOT_FOUND', 404);
       return { ok: true, order: clone(existingRecord.order), stock: snapshot(now) };
@@ -146,8 +164,24 @@ export function createLocalInventoryEngine({ getSettings = getInMemorySettings, 
     if (reclaimPending) return fail('RECLAIM_REQUIRED', 503);
 
     if (input.action === 'reserve') {
-      if (Object.keys(state.orders).length >= RECORD_LIMIT) return fail('ORDER_CAPACITY_REACHED', 503);
-      if (settings.store && settings.store.isOpen === false) return fail('STORE_CLOSED', 409);
+      const cash = input.paymentMethod === 'cash';
+      let count = Object.keys(state.orders).length;
+      if (count >= 400) {
+        let moved = 0;
+        for (const [id,entry] of Object.entries(state.orders)) {
+          const o = entry.order;
+          if (['completed','expired','cancelled'].includes(o.status) && !state.holds[id] && o.expiresAt <= now &&
+              (count >= 4500 || o.updatedAt < now - 2592000000)) {
+            archive.set(id,entry);
+            delete state.orders[id];
+            count--;
+            if (++moved >= 100) break;
+          }
+        }
+        if (moved) state.revision++;
+      }
+      if (count >= RECORD_LIMIT) return fail('ORDER_CAPACITY_REACHED', 503);
+      if (!cash && settings.store && settings.store.isOpen === false) return fail('STORE_CLOSED', 409);
 
       const items = [];
       const quantities = {};
@@ -194,7 +228,9 @@ export function createLocalInventoryEngine({ getSettings = getInMemorySettings, 
       const shippingEnabled = storeSettings.shippingEnabled !== false;
       const pickupEnabled = storeSettings.pickupEnabled !== false;
       let shipping;
-      if (digitalOnly) {
+      if (cash) {
+        shipping = { id: 'pickup', name: 'Di kasir', price: 0, eta: 'Langsung' };
+      } else if (digitalOnly) {
         shipping = allDigital
           ? { id: 'digital', name: 'Dikirim digital via WhatsApp', price: 0, eta: 'Setelah pembayaran' }
           : { id: 'no_courier', name: 'Tanpa kurir (diproses toko)', price: 0, eta: 'Sesuai konfirmasi toko' };
@@ -213,21 +249,20 @@ export function createLocalInventoryEngine({ getSettings = getInMemorySettings, 
         if (shipping.id !== 'pickup' && shipping.id !== 'no_courier' && input.customer.address.length === 0) return fail('ADDRESS_REQUIRED', 400);
       }
 
-      let discount = 0;
-      if (input.voucherCode !== '') {
-        const voucher = input.commerce.vouchers.find((v) => v.active !== false && v.code === input.voucherCode);
-        if (!voucher) return fail('INVALID_VOUCHER', 400);
-        discount = Math.floor((subtotal * voucher.percent) / 100 + 0.5);
-      }
-
-      const packaging = (!digitalOnly && shipping.id !== 'no_courier' && subtotal > 0) ? input.commerce.packagingFee : 0;
+      const config = localOffers.config;
+      const promo = cash ? { keys: [], discount: 0 } : quotePromotions(config, state.offerUses || {}, input.voucherCode, subtotal, now);
+      if (!promo) return fail('INVALID_VOUCHER', 400);
+      const { discount } = promo;
+      [shipping] = estimateShipping([shipping], input.customer.address, config.zones);
+      const packaging = (!cash && !digitalOnly && shipping.id !== 'no_courier' && subtotal > 0) ? input.commerce.packagingFee : 0;
       const shippingCost = subtotal > 0 ? shipping.price : 0;
       const baseTotal = Math.max(0, subtotal - discount + shippingCost + packaging);
+      if ((cash || input.expectedTotal !== undefined) && input.expectedTotal !== baseTotal) return fail('PRICE_CHANGED');
       const uniqueFlag = (settings.qris && typeof settings.qris === 'object' && settings.qris.uniqueCodeEnabled !== undefined)
         ? settings.qris.uniqueCodeEnabled === true
         : settings.uniqueCodeEnabled === true;
       let uniqueCode = 0;
-      if (input.paymentMethod === 'qris' && uniqueFlag && baseTotal > 0) {
+      if (input.paymentMethod === 'qris' && !input.gateway && uniqueFlag && baseTotal > 0) {
         const usedTotals = new Set();
         for (const [id, entry] of Object.entries(state.orders)) {
           if (((entry.order.status === 'awaiting_payment' && state.holds[id]) || cancelledQr(entry.order)) && entry.order.totals) {
@@ -254,6 +289,7 @@ export function createLocalInventoryEngine({ getSettings = getInMemorySettings, 
         digitalOnly
       };
       if (uniqueCode > 0) totals.uniqueCode = uniqueCode;
+      if (promo.sale) totals.flashDiscount = promo.sale;
 
       for (const [id, qty] of Object.entries(quantities)) {
         if (state.stock[id] !== null) state.stock[id] -= qty;
@@ -291,7 +327,20 @@ export function createLocalInventoryEngine({ getSettings = getInMemorySettings, 
         changedRevision: state.revision + 1,
         quantities
       };
-      state.holds[input.id] = { expiresAt: order.expiresAt, quantities };
+      if (cash) {
+        order.status = 'paid';
+        order.payment = { method: 'cash', paidAt: now, confirmedBy: 'kasir', payload: '' };
+        order.timeline = [{ status: 'paid', at: now, by: 'kasir' }];
+      } else {
+        state.holds[input.id] = { expiresAt: order.expiresAt, quantities };
+        if (input.gateway) order.payment.gateway = input.gateway;
+        if (promo.keys.length) {
+          state.offerUses ??= {};
+          for (const key of promo.keys) state.offerUses[key] = (state.offerUses[key] || 0) + 1;
+          state.orders[input.id].offerKeys = promo.keys;
+          localOffers.uses = state.offerUses;
+        }
+      }
       state.revision++;
       return { ok: true, order: clone(order), stock: snapshot(now) };
     }
@@ -325,7 +374,7 @@ export function createLocalInventoryEngine({ getSettings = getInMemorySettings, 
       const reqAmount = Number(input.amount || 0) || 0;
       if (!Number.isSafeInteger(reqAmount) || reqAmount <= 0) return fail('INVALID_REQUEST', 400);
       if (input.reference) {
-        for (const { order } of Object.values(state.orders)) {
+        for (const { order } of [...Object.values(state.orders), ...archive.values()]) {
           if (order.payment?.reference !== input.reference) continue;
           if (order.payment.method !== 'qris' || order.totals?.total !== reqAmount
             || (reqId && reqId !== order.id) || (invoice && invoice !== order.invoice)
@@ -353,7 +402,7 @@ export function createLocalInventoryEngine({ getSettings = getInMemorySettings, 
         for (const [id, entry] of Object.entries(state.orders)) {
           const o = entry.order;
           if (cancelledQr(o) && o.totals.total === reqAmount) cancelledMatch = true;
-          if (o.payment?.method === 'qris' && o.status === 'awaiting_payment' && state.holds[id] && now < o.expiresAt && o.totals?.total === reqAmount) {
+          if (!o.payment?.gateway && o.payment?.method === 'qris' && o.status === 'awaiting_payment' && state.holds[id] && now < o.expiresAt && o.totals?.total === reqAmount) {
             matches.push(id);
           }
         }
@@ -368,6 +417,7 @@ export function createLocalInventoryEngine({ getSettings = getInMemorySettings, 
         return fail('INVALID_REQUEST', 400);
       }
       if (targetOrder.payment?.method !== 'qris') return fail('PAYMENT_METHOD_MISMATCH');
+      if ((targetOrder.payment.gateway === 'midtrans') !== (input.confirmedBy === 'midtrans')) return fail('PAYMENT_METHOD_MISMATCH');
       if (invoice && targetOrder.invoice !== invoice) return fail('INVOICE_MISMATCH');
       if (targetOrder.totals?.total !== reqAmount) return fail('AMOUNT_MISMATCH');
       if (['paid', 'processing', 'ready', 'completed'].includes(targetOrder.status)) {
@@ -377,8 +427,11 @@ export function createLocalInventoryEngine({ getSettings = getInMemorySettings, 
       if (targetOrder.status !== 'awaiting_payment' || !state.holds[targetId] || now >= targetOrder.expiresAt) {
         return fail('INVALID_TRANSITION', 409);
       }
+      if (input.merchantAt && (input.merchantAt < targetOrder.createdAt - 1000 || input.merchantAt >= targetOrder.expiresAt)) return fail('LATE_PAYMENT');
       transition(targetOrder, 'paid', now, typeof input.note === 'string' ? input.note : '');
       targetOrder.payment.paidAt = now;
+      if (input.receivedAt) targetOrder.payment.webhookAt = input.receivedAt;
+      if (input.merchantAt) targetOrder.payment.merchantAt = input.merchantAt;
       targetOrder.payment.confirmedBy = (typeof input.confirmedBy === 'string' && input.confirmedBy)
         ? input.confirmedBy
         : 'gopay_merchant_webhook';
@@ -392,6 +445,7 @@ export function createLocalInventoryEngine({ getSettings = getInMemorySettings, 
     const order = existingRecord.order;
 
     if (input.action === 'confirm') {
+      if (order.payment.gateway) return fail('PAYMENT_METHOD_MISMATCH');
       if (order.status === 'paid') return { ok: true, order: clone(order), stock: snapshot(now) };
       if (order.status !== 'awaiting_payment' || !state.holds[input.id] || now >= order.expiresAt) {
         return fail('INVALID_TRANSITION', 409);
@@ -430,7 +484,7 @@ export function createLocalInventoryEngine({ getSettings = getInMemorySettings, 
     return { ok: true, order: clone(order), stock: snapshot(now) };
   }
 
-  function handleLocalInventory(req, res) {
+  async function handleLocalInventory(req, res) {
     setInventoryHeaders(res);
     const send = (status, body) => res.status(status).json(body);
     if (!['GET', 'POST', 'OPTIONS'].includes(req.method)) return send(405, { ok: false, code: 'METHOD_NOT_ALLOWED' });
@@ -439,7 +493,8 @@ export function createLocalInventoryEngine({ getSettings = getInMemorySettings, 
       return res.status(204).end();
     }
     try {
-      const parsed = parseInventoryInput(req);
+      const parsed = req.headers?.authorization?.startsWith?.('Bearer kasir_')
+        ? await parseStaffInventoryInput(req) : parseInventoryInput(req);
       if (!parsed.ok) return send(parsed.status, parsed.body);
       if (parsed.input.action === 'stock') setInventoryHeaders(res, true);
       const result = execute(parsed.input);
@@ -447,6 +502,9 @@ export function createLocalInventoryEngine({ getSettings = getInMemorySettings, 
         const { status, ...payload } = result;
         return send(status, payload);
       }
+      await changed(parsed.input, result);
+      const activity = recordInventoryActivity(req, parsed.input, result);
+      if (activity) await activity;
       return send(200, result);
     } catch (error) {
       return send(error.status === 400 ? 400 : 503, {

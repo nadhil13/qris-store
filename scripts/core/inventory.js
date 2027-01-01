@@ -2,6 +2,8 @@ import { saveOrder, saveAdminOrder, notifyOrdersBatch, getAdminOrders, rememberM
 
 const KEY = 'an.inventory.reservations.v1';
 const INVENTORY_ERROR_MESSAGES = {
+  GATEWAY_UNAVAILABLE: 'Pembayaran online belum tersedia. Hubungi toko.',
+  PRICE_CHANGED: 'Total berubah. Cek kembali harga dan ongkir sebelum membayar.',
   ADDRESS_REQUIRED: 'Alamat pengantaran wajib diisi untuk kurir pilihan Anda.',
   INVALID_REQUEST: 'Lengkapi nama pemesan (minimal 2 huruf), nomor WhatsApp (minimal 8 angka), dan alamat yang sesuai.',
   OUT_OF_STOCK: 'Sebagian stok produk baru saja habis. Periksa kembali keranjang Anda.',
@@ -38,6 +40,10 @@ function durableStorage() {
 }
 function getReservations() {
   try { const records = JSON.parse(durableStorage().getItem(KEY) || '[]'); return Array.isArray(records) ? records.filter(r => r?.payload?.id && r.payload.capability) : []; } catch { return []; }
+}
+export function orderAccess(id) {
+  const payload = getReservations().find(r=>r.payload.id === id)?.payload;
+  return payload && {id,capability:payload.capability};
 }
 export const getPendingReservation = () => structuredClone(getReservations().find(r => r.pending) || null);
 function persist(records) {

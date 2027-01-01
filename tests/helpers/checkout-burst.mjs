@@ -4,6 +4,8 @@ import { Worker } from 'node:worker_threads';
 import { once } from 'node:events';
 import { randomBytes } from 'node:crypto';
 
+delete process.env.TELEGRAM_BOT_TOKEN;
+delete process.env.MIDTRANS_ENABLED;
 const buyers = Number(process.argv[2]);
 const mode = process.argv[3] || 'warm';
 assert.ok(['warm','cold','all-paid'].includes(mode));
@@ -82,7 +84,7 @@ const request = (endpoint, payload, auth, slot=0) => new Promise((resolve, rejec
 const reserve = (d,i) => request('inventory', d, undefined, i);
 const lookup = (id,i) => request('inventory?' + new URLSearchParams({
   action:'order', id, capability: byId.get(id).capability
-}),undefined, i);
+}),undefined, undefined, i);
 const pay = (o,i) => request('qris-webhook', {
   amount: o.totals.total, reference:'test-' + o.id
 }, webhook, i);

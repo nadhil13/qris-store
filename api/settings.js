@@ -1,4 +1,5 @@
 import { createHash, timingSafeEqual } from 'node:crypto';
+import { recordActivity } from './lib/operations-store.js';
 
 const SETTINGS_KEY = 'atelier_settings';
 const DEFAULT_QRIS = '00020101021126610014COM.GO-JEK.WWW01189360091430501410280210G0501410280303UMI51440014ID.CO.QRIS.WWW0215ID10265330868010303UMI5204899953033605802ID5925Toko Terpusat Belanja, Di6013JAKARTA BARAT61051182062070703A0163048201';
@@ -98,6 +99,13 @@ local function encodeRecord(value)
   return string.sub(encoded, 1, -2) .. ',"products":' .. productsJson .. '}'
 end
 redis.call('SET', KEYS[1], encodeRecord(record))
+local function audit(action, subject)
+  local event = { at=incoming.auditAt, actor='Pemilik', action=action, subject=subject }
+  redis.call('LPUSH', KEYS[1] .. ':activity', cjson.encode(event))
+  redis.call('LTRIM', KEYS[1] .. ':activity', 0, 499)
+end
+if incoming.hasCatalogInput and not staleCatalog and type(incoming.products) == 'table' then audit('catalog', #incoming.products .. ' produk') end
+if incoming.hasSettingsInput and not stale then audit('settings', incoming.hasStoreInput and 'Toko' or 'QRIS') end
 record.stale = stale
 record.staleCatalog = staleCatalog
 return encodeRecord(record)
@@ -274,6 +282,7 @@ async function writeToCloud(kv, incomingRaw) {
       || Array.isArray(incoming.products)
     );
     const evalPayload = {
+      auditAt: Date.now(),
       hasSettingsInput,
       settingsVersion: hasSettingsInput ? (Number(incoming.updatedAt ?? incoming.qris?.updatedAt ?? 0) || Date.now()) : 0,
       payload: incoming.payload || incoming.qris?.payload || '',
@@ -477,6 +486,8 @@ export default async function handler(req, res) {
         }
       }
       const saved = await writeToCloud(kv, body);
+      if (!kv && body.products && !saved.staleCatalog) await recordActivity(req, 'catalog', body.products.length + ' produk');
+      if (!kv && !saved.stale && (body.store || body.qris || body.payload || body.uniqueCodeEnabled != null)) await recordActivity(req, 'settings', body.store ? 'Toko' : 'QRIS');
       res.status(200).json({
         ok: true,
         storage,

@@ -12,11 +12,11 @@ local fields = {
   record={order='order',quantities='map'},
   hold={quantities='map'},
   order={items='items',timeline='timeline'},
-  response={order='order',orders='orderList',stock='snapshot'},
+  response={order='order',orders='orderList',stock='snapshot',entries='responses'},
   snapshot={products='map'}
 }
-local elements = {records='record',holds='hold',orderList='order'}
-local arrays = {items=true,timeline=true,orderList=true}
+local elements = {responses='response',records='record',holds='hold',orderList='order'}
+local arrays = {responses=true,items=true,timeline=true,orderList=true}
 local function encode(value, context)
   if type(value) ~= 'table' then return cjson.encode(value) end
   local parts = {}
@@ -93,6 +93,11 @@ local function run()
     end
   end
   local function transition(order,status,note)
+    local entry=state.orders[order.id]
+    if (status=='cancelled' or status=='expired') and entry.offerKeys then
+      for _,key in ipairs(entry.offerKeys) do state.offerUses[key]=state.offerUses[key]-1 end
+      entry.offerKeys=nil
+    end
     state.orders[order.id].changedRevision=state.revision+1
     local updatedAt=math.max(now,(tonumber(order.updatedAt) or 0)+1)
     order.status=status; order.updatedAt=updatedAt
@@ -110,7 +115,57 @@ local function run()
   local function cancelledQr(order)
     return order.cancelledBy=='buyer' and order.payment.method=='qris' and now<order.expiresAt
   end
+  local archive=KEYS[1]..':archive'
+  local index=archive..':index'
+  local refs=archive..':refs'
   local function execute()
+    if input.action=='order_batch' then
+      if #expired>RECLAIM_LIMIT then return fail('RECLAIM_REQUIRED',503) end
+      local orders={}
+      for i,query in ipairs(input.queries) do
+        local r=state.orders[query.id]
+        if not r then
+          local saved=redis.call('HGET',archive,query.id)
+          if saved then r=decode(saved) end
+        end
+        orders[i]=r and r.capabilityHash==query.capabilityHash and r.order or false
+      end
+      return {ok=true,orders=orders,stock=snapshot()}
+    end
+    if input.action=='history' then
+      local records={}
+      for _,r in pairs(state.orders) do table.insert(records,r) end
+      table.sort(records,function(a,b) return a.sequence>b.sequence end)
+      local orders={}
+      local total=0
+      local function include(o)
+        if (input.status=='' or input.status==o.status) and o.createdAt>=input.start and o.createdAt<input.untilMs and string.find(string.lower(o.invoice),input.q,1,true) then
+          total=total+1
+          if total>input.offset and #orders<input.limit then table.insert(orders,o) end
+        end
+      end
+      local archived=redis.call('ZCARD',index)
+      if archived==0 then
+        for _,r in ipairs(records) do include(r.order) end
+      else
+        local cursor=1
+        for i=0,archived-1,256 do
+          for _,key in ipairs(redis.call('ZREVRANGE',index,i,i+255)) do
+            local meta=decode(key)
+            while records[cursor] and records[cursor].sequence>meta.sequence do
+              include(records[cursor].order)
+              cursor=cursor+1
+            end
+            if not state.orders[meta.id] then include(meta) end
+          end
+        end
+        for i=cursor,#records do include(records[i].order) end
+        for i,o in ipairs(orders) do
+          if not o.payment then orders[i]=decode(redis.call('HGET',archive,o.id)).order end
+        end
+      end
+      return {ok=true,orders=orders,total=total,archived=archived,revision=state.revision}
+    end
     if input.action=='stock' then return {ok=true,stock=snapshot(),reclaimPending=#expired>RECLAIM_LIMIT} end
     if input.action=='list' then
       local records={}
@@ -131,6 +186,10 @@ local function run()
       return {ok=true,orders=orders,stock=snapshot(),reclaimPending=#expired>RECLAIM_LIMIT}
     end
     local record=state.orders[input.id]
+    if not record and (input.action=='order' or input.action=='reserve') then
+      local saved=redis.call('HGET',archive,input.id)
+      if saved then record=decode(saved) end
+    end
     if input.action=='order' then
       if not record or record.capabilityHash~=input.capabilityHash then return fail('ORDER_NOT_FOUND',404) end
       return success(record.order)
@@ -142,8 +201,27 @@ local function run()
     end
     if #expired>RECLAIM_LIMIT then return fail('RECLAIM_REQUIRED',503) end
     if input.action=='reserve' then
+      local cash=input.paymentMethod=='cash'
+      if count>=400 then
+        local moved=0
+        for id,entry in pairs(state.orders) do
+          local o=entry.order
+          if (o.status=='completed' or o.status=='expired' or o.status=='cancelled') and not state.holds[id]
+              and (o.expiresAt or 0)<=now and (count>=4500 or (o.updatedAt or now)<now-2592000000) then
+            local meta={id=id,invoice=o.invoice,createdAt=o.createdAt,status=o.status,sequence=entry.sequence}
+            redis.call('HSET',archive,id,encode(entry,'record'))
+            redis.call('ZADD',index,entry.sequence,cjson.encode(meta))
+            if type(o.payment.reference)=='string' and o.payment.reference~='' then redis.call('HSET',refs,o.payment.reference,id) end
+            state.orders[id]=nil
+            count=count-1
+            moved=moved+1
+            if moved>=100 then break end
+          end
+        end
+        if moved>0 then state.revision=state.revision+1 end
+      end
       if count>=RECORD_LIMIT then return fail('ORDER_CAPACITY_REACHED',503) end
-      if type(settings.store)=='table' and settings.store.isOpen==false then return fail('STORE_CLOSED') end
+      if not cash and type(settings.store)=='table' and settings.store.isOpen==false then return fail('STORE_CLOSED') end
       local items,quantities={},{}
       local subtotal,itemCount,digitalOnly,allDigital=0,0,true,true
       local seen={}
@@ -176,7 +254,9 @@ local function run()
       local shippingEnabled=storeSettings.shippingEnabled~=false
       local pickupEnabled=storeSettings.pickupEnabled~=false
       local shipping
-      if digitalOnly then
+      if cash then
+        shipping={id='pickup',name='Di kasir',price=0,eta='Langsung'}
+      elseif digitalOnly then
         if allDigital then shipping={id='digital',name='Dikirim digital via WhatsApp',price=0,eta='Setelah pembayaran'}
         else shipping={id='no_courier',name='Tanpa kurir (diproses toko)',price=0,eta='Sesuai konfirmasi toko'} end
       elseif not shippingEnabled and not pickupEnabled then
@@ -194,20 +274,47 @@ local function run()
         if not shipping then return fail('INVALID_SHIPPING',400) end
         if shipping.id~='pickup' and shipping.id~='no_courier' and #input.customer.address==0 then return fail('ADDRESS_REQUIRED',400) end
       end
-      local discount=0
-      if input.voucherCode~='' then
-        local voucher
-        for _,v in ipairs(input.commerce.vouchers) do if v.active~=false and v.code==input.voucherCode then voucher=v end end
-        if not voucher then return fail('INVALID_VOUCHER',400) end
-        discount=math.floor(subtotal*voucher.percent/100+0.5)
+      local discount,sale,offerKeys=0,0,{}
+      if not cash then
+        local offersRaw=redis.call('GET',KEYS[1] .. ':offers')
+        local offers=offersRaw and decode(offersRaw) or input.commerce
+        if shipping.id=='instant' or shipping.id=='regular' then
+          local address=' ' .. string.lower(string.gsub(input.customer.address,'[^a-zA-Z0-9]+',' ')) .. ' '
+          local zone
+          for _,z in ipairs(offers.zones or {}) do
+            if (not zone or #z.area>#zone.area) and string.find(address,' ' .. string.lower(z.area) .. ' ',1,true) then zone=z end
+          end
+          if zone then shipping.price=zone[shipping.id]; shipping.eta=shipping.eta .. ' · ' .. zone.area end
+        end
+        local function eligible(item,key)
+          if item.active==false or (item.startsAt and item.startsAt>now) or ((item.endsAt or 0)>0 and item.endsAt<=now) then return false end
+          local used=state.offerUses and state.offerUses[key] or 0
+          if (item.limit or 0)>0 and used>=item.limit then return false end
+          table.insert(offerKeys,key)
+          return true
+        end
+        local flash=offers.flash
+        if type(flash)=='table' and eligible(flash,'f:' .. tostring(flash.startsAt)) then
+          sale=math.floor(subtotal*flash.percent/100+0.5)
+        end
+        discount=sale
+        if input.voucherCode~='' then
+          local voucher
+          for _,v in ipairs(offers.vouchers) do
+            if v.code==input.voucherCode and eligible(v,'v:' .. v.code) then voucher=v; break end
+          end
+          if not voucher then return fail('INVALID_VOUCHER',400) end
+          discount=sale+math.floor((subtotal-sale)*voucher.percent/100+0.5)
+        end
       end
-      local packaging=(not digitalOnly and shipping.id~='no_courier' and subtotal>0) and input.commerce.packagingFee or 0
+      local packaging=(not cash and not digitalOnly and shipping.id~='no_courier' and subtotal>0) and input.commerce.packagingFee or 0
       local shippingCost=subtotal>0 and shipping.price or 0
       local baseTotal=math.max(0,subtotal-discount+shippingCost+packaging)
+      if (cash or input.expectedTotal~=nil) and input.expectedTotal~=baseTotal then return fail('PRICE_CHANGED') end
       local uniqueFlag=settings.uniqueCodeEnabled==true
       if type(settings.qris)=='table' and settings.qris.uniqueCodeEnabled~=nil then uniqueFlag=settings.qris.uniqueCodeEnabled==true end
       local uniqueCode=0
-      if input.paymentMethod=='qris' and uniqueFlag and baseTotal>0 then
+      if input.paymentMethod=='qris' and not input.gateway and uniqueFlag and baseTotal>0 then
         local usedTotals={}
         for id,entry in pairs(state.orders) do
           if ((entry.order.status=='awaiting_payment' and state.holds[id]) or cancelledQr(entry.order)) and entry.order.totals then
@@ -223,6 +330,7 @@ local function run()
       end
       local totals={itemCount=itemCount,subtotal=subtotal,discount=discount,shippingCost=shippingCost,packaging=packaging,total=baseTotal+uniqueCode,digitalOnly=digitalOnly}
       if uniqueCode>0 then totals.uniqueCode=uniqueCode end
+      if sale>0 then totals.flashDiscount=sale end
       local payload=''
       if type(settings.qris)=='table' then
         if type(settings.qris.payload)=='string' then payload=settings.qris.payload end
@@ -233,7 +341,19 @@ local function run()
       for id,qty in pairs(quantities) do if state.stock[id]~=cjson.null then state.stock[id]=state.stock[id]-qty end end
       state.sequence=state.sequence+1
       state.orders[input.id]={order=order,capabilityHash=input.capabilityHash,fingerprint=input.fingerprint,sequence=state.sequence,quantities=quantities,changedRevision=state.revision+1}
-      state.holds[input.id]={expiresAt=order.expiresAt,quantities=quantities}
+      if cash then
+        order.status='paid'
+        order.payment={method='cash',paidAt=now,confirmedBy='kasir',payload=''}
+        order.timeline={{status='paid',at=now,by='kasir'}}
+      else
+        state.holds[input.id]={expiresAt=order.expiresAt,quantities=quantities}
+        if input.gateway then order.payment.gateway=input.gateway end
+        if #offerKeys>0 then
+          state.offerUses=state.offerUses or {}
+          for _,key in ipairs(offerKeys) do state.offerUses[key]=(state.offerUses[key] or 0)+1 end
+          state.orders[input.id].offerKeys=offerKeys
+        end
+      end
       state.revision=state.revision+1
       return success(order)
     end
@@ -266,6 +386,12 @@ local function run()
       local settled={paid=true,processing=true,ready=true,completed=true}
       local ref=type(input.reference)=='string' and input.reference or ''
       if ref~='' then
+        local archivedId=redis.call('HGET',refs,ref)
+        if archivedId then
+          local o=decode(redis.call('HGET',archive,archivedId)).order
+          if o.status=='completed' and o.payment.method=='qris' and o.totals.total==reqAmount and (invoice=='' or invoice==o.invoice) and (reqId=='' or reqId==o.id) then return success(o) end
+          return fail('REFERENCE_CONFLICT')
+        end
         for id,entry in pairs(state.orders) do
           local o=entry.order
           if o.payment and o.payment.reference==ref then
@@ -290,7 +416,7 @@ local function run()
         for id,entry in pairs(state.orders) do
           local o=entry.order
           if cancelledQr(o) and o.totals.total==reqAmount then cancelledMatch=true end
-          if o.payment and o.payment.method=='qris' and o.status=='awaiting_payment' and state.holds[id] and now<o.expiresAt and o.totals and o.totals.total==reqAmount then
+          if o.payment and not o.payment.gateway and o.payment.method=='qris' and o.status=='awaiting_payment' and state.holds[id] and now<o.expiresAt and o.totals and o.totals.total==reqAmount then
             table.insert(matches,id)
           end
         end
@@ -304,6 +430,7 @@ local function run()
         return fail('INVALID_REQUEST',400)
       end
       if not order.payment or order.payment.method~='qris' then return fail('PAYMENT_METHOD_MISMATCH') end
+      if (order.payment.gateway=='midtrans')~=(input.confirmedBy=='midtrans') then return fail('PAYMENT_METHOD_MISMATCH') end
       if invoice~='' and order.invoice~=invoice then return fail('INVOICE_MISMATCH') end
       if not order.totals or order.totals.total~=reqAmount then return fail('AMOUNT_MISMATCH') end
       if settled[order.status] then
@@ -311,8 +438,11 @@ local function run()
         return success(order)
       end
       if order.status~='awaiting_payment' or not state.holds[targetId] or now>=order.expiresAt then return fail('INVALID_TRANSITION') end
+      if input.merchantAt and (input.merchantAt<order.createdAt-1000 or input.merchantAt>=order.expiresAt) then return fail('LATE_PAYMENT') end
       transition(order,'paid',type(input.note)=='string' and input.note or '')
       order.payment.paidAt=now
+      order.payment.webhookAt=input.receivedAt
+      order.payment.merchantAt=input.merchantAt
       order.payment.confirmedBy=(type(input.confirmedBy)=='string' and input.confirmedBy~='') and input.confirmedBy or 'gopay_merchant_webhook'
       if type(input.reference)=='string' and input.reference~='' then order.payment.reference=input.reference end
       state.holds[targetId]=nil
@@ -322,6 +452,7 @@ local function run()
     if not record then return fail('ORDER_NOT_FOUND',404) end
     local order=record.order
     if input.action=='confirm' then
+      if order.payment.gateway then return fail('PAYMENT_METHOD_MISMATCH') end
       if order.status=='paid' then return success(order) end
       if order.status~='awaiting_payment' or not state.holds[input.id] or now>=order.expiresAt then return fail('INVALID_TRANSITION') end
       transition(order,'paid'); order.payment.paidAt=now; order.payment.confirmedBy='admin'; order.payment.reference=input.reference
@@ -348,12 +479,36 @@ local function run()
     state.revision=state.revision+1
     return success(order)
   end
-  local result=execute()
+  local result
+  if input.action=='webhook_batch' then
+    if #expired>RECLAIM_LIMIT then return fail('RECLAIM_REQUIRED',503) end
+    local batch=input
+    local entries={}
+    for i,query in ipairs(batch.queries) do
+      if query.action~='webhook_confirm' then error('Invalid batch') end
+      input=query
+      entries[i]=execute()
+    end
+    input=batch
+    result={ok=true,entries=entries}
+  else
+    result=execute()
+  end
   local encodedResult=encode(result,'response')
   if not raw or state.revision~=initialRevision then
     -- Redis cjson encodes empty arrays as objects. Preserve the schema for legacy records.
     local encodedState=hasEmptyArray and encode(state,'state') or cjson.encode(state)
+    local day=math.floor(now/86400000)
+    local backup=KEYS[1]..':daily:'..day
+    if state.sequence>0 and redis.call('EXISTS',backup)==0 then
+      redis.call('HSET',backup,'inventory',encodedState,'settings',settingsRaw or '{}','offers',redis.call('GET',KEYS[1]..':offers') or '{}')
+      redis.call('EXPIRE',backup,604800)
+    end
     redis.call('SET',KEYS[1],encodedState)
+    redis.pcall('PUBLISH','atelier.admin','changed')
+    for _,entry in ipairs(result.entries or {result}) do
+      if entry.order then redis.pcall('PUBLISH','atelier.order.'..entry.order.id,'changed') end
+    end
   end
   return encodedResult
 end

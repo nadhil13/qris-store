@@ -65,8 +65,13 @@ test('only identical concurrent notifications with a reference share the pending
   globalThis.fetch = async (url, options) => {
     const cmd = JSON.parse(options.body);
     if (cmd[2]===2) {
-      commands++;
+      const request = JSON.parse(cmd[5]);
+      commands += request.queries?.length || 1;
       await gate;
+      if (request.action === 'webhook_batch') {
+        const entries = request.queries.map(query => ({ok:true,order:{id:query.id || 'simulated'}}));
+        return {ok:true,json:async()=>({result:JSON.stringify({ok:true,entries})})};
+      }
     }
     return {ok:true,json:async()=>({result:JSON.stringify({ok:true,order:{id:'simulated'}})})};
   };

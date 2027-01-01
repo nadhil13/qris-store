@@ -90,6 +90,8 @@ export function cancelOrderById(orderId, { by = 'admin', note = '' } = {}) {
   return { ok: true, order: saved };
 }
 
+import { streaming } from './live.js';
+
 export function watchOrder(orderId, { onUpdate, onTick, onError, onConnectionChange } = {}) {
   let last = getOrder(orderId);
   let stopped = false;
@@ -177,7 +179,8 @@ export function watchOrder(orderId, { onUpdate, onTick, onError, onConnectionCha
     if (msLeft <= 0 && !isInventoryOrder(last)) {
       sweepExpiredOrders(now);
       push();
-    } else if (Date.now() >= nextCheck) {
+    } else if (Date.now() >= nextCheck || (streaming(orderId) && msLeft<=0 && !failures)) {
+      if (streaming(orderId) && msLeft>0) nextCheck=Date.now()+6000;
       checkServerOrder();
     }
     if (!stopped) onTick?.(msLeft, last);

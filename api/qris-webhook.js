@@ -1,7 +1,6 @@
 import { createHash, timingSafeEqual } from 'node:crypto';
-import { INVENTORY_SCRIPT } from './lib/inventory-script.js';
 import { inventoryCommand as kvCommand } from './lib/inventory-kv.js';
-import { authorizeInventoryAdmin, INVENTORY_SEED_PRODUCTS } from './inventory.js';
+import { authorizeInventoryAdmin, batchInventory } from './inventory.js';
 
 const MAX_WEBHOOK_BODY = 16 * 1024;
 const VALID_ID = /^[A-Za-z0-9_-]{3,80}$/;
@@ -118,12 +117,10 @@ export function parseIndonesianAmount(payload) {
 
 const confirmations = new Map();
 function confirmInRedis(kv, input) {
-  const execute = () => kvCommand(kv, [
-    'EVAL', INVENTORY_SCRIPT, 2, 'atelier_inventory_v1', 'atelier_settings',
-    JSON.stringify({ ...input, seedProducts: INVENTORY_SEED_PRODUCTS })
-  ]);
+  const execute = () => batchInventory(kv,input);
   if (!input.reference) return execute();
-  const key = JSON.stringify([kv.url, input]);
+  const { receivedAt, ...transaction } = input;
+  const key = JSON.stringify([kv.url, kv.token, transaction]);
   if (!confirmations.has(key)) {
     confirmations.set(key, execute().finally(() => confirmations.delete(key)));
   }
@@ -256,6 +253,8 @@ function getKVConfig() {
   return null;
 }
 
+import { changed, review } from './lib/ledger.js';
+
 export default async function handler(req, res, { localExecutor } = {}) {
   const receivedAt = Date.now();
   res.setHeader('Cache-Control', 'no-store');
@@ -352,6 +351,8 @@ export default async function handler(req, res, { localExecutor } = {}) {
 
   const commandInput = {
     action: 'webhook_confirm',
+    receivedAt,
+    ...(Number.isSafeInteger(body.merchantAt) && body.merchantAt > 0 && body.merchantAt <= receivedAt ? { merchantAt:body.merchantAt } : {}),
     id,
     invoice,
     amount: Number.isInteger(amount) && amount > 0 ? amount : 0,
@@ -366,9 +367,7 @@ export default async function handler(req, res, { localExecutor } = {}) {
       result = localExecutor(commandInput);
     } else {
       if (!kv) return send(503, { ok: false, code: 'STORAGE_UNAVAILABLE' });
-      const envelope = await confirmInRedis(kv, commandInput);
-      if (envelope.error || typeof envelope.result !== 'string') throw new Error('KV command failure');
-      result = JSON.parse(envelope.result);
+      result = await confirmInRedis(kv, commandInput);
     }
 
     if (!result || typeof result !== 'object' || typeof result.ok !== 'boolean') {
@@ -376,6 +375,7 @@ export default async function handler(req, res, { localExecutor } = {}) {
     }
     if (!result.ok) {
       const { status, ...payload } = result;
+      await review(commandInput,result.code);
       const httpStatus = Number.isInteger(status) ? status : 409;
       await logEvent({
         status: httpStatus,
@@ -385,6 +385,7 @@ export default async function handler(req, res, { localExecutor } = {}) {
       });
       return send(httpStatus, payload);
     }
+    await changed(commandInput,result);
     await logEvent({
       status: 200,
       code: 'CONFIRMED',

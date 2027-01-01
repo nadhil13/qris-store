@@ -15,7 +15,9 @@ Di produksi semua operasi membutuhkan Redis REST. Kegagalan penyimpanan memberi 
 
 ### POST
 
-JSON dibatasi 64 KB. Klien tidak boleh mengirim harga atau total.
+JSON dibatasi 64 KB. Klien boleh mengirim `expectedTotal` sebagai pemeriksaan harga sebelum kode unik. Server menghitung ulang total dan mengembalikan `PRICE_CHANGED` bila berbeda.
+
+- `pos` menerima token pemilik atau kasir, `id`, `capability`, `items` dan `expectedTotal`. Server mencatat penjualan tunai lunas dan mengurangi stok sekaligus. POS memakai harga katalog tanpa ongkir, kemasan atau promo online.
 
 - `reserve`: `id`, `capability`, `items`, `customer`, `shippingId`, `voucherCode`, `paymentMethod`. Item berisi `productId`, `variant`, `qty`, `note`; customer berisi `name`, `phone`, `address`. Metode `qris` atau `whatsapp`. ID dan kapabilitas dibuat kriptografis oleh klien dan dipersist sebelum request. Kuantitas integer 1–99, maksimum 100 baris, agregat per produk maksimum 99. Server membaca harga/varian dari katalog, menghitung total dan deadline 10 menit dari Redis TIME, lalu menyimpan hold serta pengurangan stok dalam satu Lua EVAL.
 - Retry `reserve` harus memakai ID, kapabilitas, dan input yang sama. Perubahan input pada ID sama memberi 409 `IDEMPOTENCY_CONFLICT`. Jangan membuat ID baru setelah timeout ambigu.
@@ -58,6 +60,19 @@ GET publik membaca settings dan katalog kanonis. POST menggabungkan versi settin
 
 Di produksi GET memerlukan admin; POST selalu ditolak 409 `LEGACY_ORDER_WRITES_DISABLED`. Jalur ini tidak mengubah inventori. Order lama memerlukan rekonsiliasi migrasi dan tidak otomatis menjadi hold.
 
-## Belum tersedia
+## Pembayaran dan riwayat
 
-Webhook pembayaran terverifikasi, rate limiter aplikasi, arsip inventori otomatis, akun admin per pengguna, dan audit actor individual belum diimplementasikan. Terapkan pembatasan edge dan prosedur operasional sebelum publikasi.
+- `POST /api/events` membuka SSE. Pembeli mengirim JSON berisi `id` dan `capability`. Pemilik atau kasir mengirim `{"admin":true}` dengan Bearer token. Pesan `ready` dan `changed` memicu pembacaan ulang inventori. Server tidak mengirim rincian pembeli melalui kanal ini.
+- `GET /api/history?monitor=1&page=1&limit=20` memerlukan token pemilik. Pencarian `q` mencocokkan bagian nomor invoice. Filter `status`, `from` dan `to` menggunakan status pesanan dan tanggal pembuatan inklusif dalam format YYYY-MM-DD WIB. Batas halaman 100. Hasil mencakup `orders`, `total`, `archived` dan `revision`. Mode monitor menambahkan waktu QR, tanda terima admin, antrean pemeriksaan dan status konfigurasi.
+- `POST /api/history` menerima aksi `display` dari pembeli dengan ID dan kapabilitas pesanan. Pemilik dapat mengirim `seen` dengan ID atau `resolve` dengan `key` dan `note` hingga 300 karakter. Waktu pertama yang tercatat dipertahankan.
+- `POST /api/gateway` dengan `action=start`, `id` dan `capability` mengembalikan tautan Midtrans untuk reservasi yang masih berlaku. Endpoint yang sama menerima notifikasi Midtrans. Server memeriksa tanda tangan dan mengambil status langsung dari penyedia. Hanya settlement atau capture yang diterima dengan nominal, mata uang, invoice dan referensi sesuai yang dapat melunasi pesanan. Lihat [panduan aktivasi](DEPLOYMENT.md#midtrans-snap).
+- `POST /api/qris-webhook` juga menerima waktu merchant opsional `merchantAt` dalam milidetik Unix. Kirim referensi dan invoice untuk menghindari ambiguitas. Nominal yang tidak cocok dan status terlambat masuk antrean pemeriksaan. Pesanan Midtrans dikecualikan dari pencocokan nominal otomatis dan konfirmasi manual.
+
+## Operasional toko
+
+- `GET /api/operations` memerlukan token pemilik atau kasir. Kasir hanya menerima peran dan nama sendiri. Pemilik juga menerima pengaturan modal dan biaya, akun kasir, ambang stok dan hingga 500 aktivitas terbaru. `POST` khusus pemilik menerima aksi `create_cashier`, `revoke_cashier`, `cost`, `expense` atau `threshold`.
+- Kasir dapat memakai `list`, `pos`, `confirm` dan `advance` pada inventori. Hak pembatalan oleh staf dan pengubahan stok hanya untuk pemilik.
+- `GET /api/offers` memuat promo dan wilayah layanan. `?admin=1` menambahkan kuota terpakai dan promo nonaktif. Perubahan lewat `POST` memerlukan token pemilik dengan revisi terbaru.
+- `POST /api/cart-sync` menerima aksi `create`, `read`, `save`. Pembuatan menghasilkan kunci akses sekali tampil. Pembacaan dan perubahan memakai kunci sebagai Bearer token. Kirim `revision` dan `lines` saat menyimpan. Konflik versi menghasilkan 409. Data dibatasi 60 baris dan hanya memuat ID produk, varian dan jumlah.
+
+Batasi trafik publik pada edge. Token pemilik dipakai bersama oleh pengelola yang memegang token tersebut. Untuk membedakan aktivitas kasir, berikan akun masing-masing melalui **Laporan & kasir → Akun & aktivitas**.

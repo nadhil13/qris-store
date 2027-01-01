@@ -73,7 +73,7 @@ try {
   const args = process.argv[2] === '--checkout'
     ? ['tests/helpers/checkout-burst.mjs', process.argv[3] || '100', process.argv[4] || 'warm']
     : process.argv[2] === '--browser' ? ['tests/browser-checkout.mjs','--redis']
-    : ['--test', 'tests/inventory-api.test.mjs'];
+    : ['--test', 'tests/inventory-api.test.mjs', 'tests/offers.test.mjs', 'tests/commerce-flow.test.mjs'];
   const child = launch(process.execPath, args, {
     stdio: 'inherit',
     env: { ...process.env, INVENTORY_TEST_REDIS_URL: bridge.url, INVENTORY_TEST_REDIS_TOKEN: bridge.token }

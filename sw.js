@@ -1,9 +1,18 @@
-const CACHE_NAME = 'atelier-nusantara-cache-v36';
+const CACHE_NAME = 'atelier-nusantara-cache-v37';
 const ASSETS_TO_CACHE = [
   './',
   './index.html',
   './styles/main.min.css',
   './styles/main.css',
+  './styles/offers.css',
+  './styles/intelligence.css',
+  './styles/buyer.css',
+  './scripts/core/offers.js',
+  './scripts/core/buyer.js',
+  './scripts/core/intelligence.js',
+  './scripts/core/live.js',
+  './scripts/core/operations.js',
+  './scripts/core/sales-report.js',
   './scripts/bootstrap.min.js',
   './scripts/bootstrap.js',
   './scripts/app.min.js',

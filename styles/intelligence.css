@@ -1,0 +1,48 @@
+.admin-section-nav-item[hidden] {display:none!important}
+:is(#payment-history,#admin-operations) {min-width:0; font-size:.9rem; color:var(--ink-primary); overflow-wrap:anywhere; font-variant-numeric:tabular-nums}
+:is(#payment-history,#admin-operations) :is(form,.ops-tools,.ops-line,#ops-key) {display:flex; flex-wrap:wrap; align-items:end; gap:10px; margin:12px 0}
+:is(#payment-history,#admin-operations) label {display:grid; gap:6px; font-weight:600; flex:1 1 155px; min-width:0}
+:is(#payment-history,#admin-operations) :is(input,select,button) {background:var(--bg-card); border:1px solid var(--border-strong); min-width:44px; min-height:44px; padding:9px 12px; color:inherit; border-radius:var(--radius-sm); font:inherit}
+:is(#payment-history,#admin-operations) :is(input,select) {width:100%; font-weight:400}
+:is(#payment-history,#admin-operations) :is(button,summary) {cursor:pointer; font-weight:600}
+:is(#payment-history,#admin-operations) button:is([aria-pressed=true],:hover,.ops-primary),#payment-history form button:first-of-type {background:var(--accent-matcha); color:var(--ink-inverted)}
+:is(#payment-history,#admin-operations) button:disabled {cursor:default;opacity:.64}
+:is(#payment-history,#admin-operations) p {color:var(--ink-secondary);margin:10px 0;line-height:1.55}
+:is(#payment-history,#admin-operations) h4 {font-size:1.1rem;margin:24px 0 12px}
+:is(#payment-history,#admin-operations) summary {min-height:44px; padding:12px 0}
+#ops-message,#ops-warning,.ops-total {color:var(--accent-matcha);font-weight:700}
+.ops-total {font:600 clamp(1.5rem,4vw,2rem) var(--font-serif)}
+.ops-tools {align-items:center!important}
+#admin-operations #ops-message:empty {display:none}
+#payment-history .intel-orders summary span:nth-child(2) {color:var(--ink-secondary)}
+#qris-svg-container.hosted {aspect-ratio:auto;min-height:100px;border:none;box-shadow:none;background:var(--bg-card-muted);text-align:center}
+#qris-svg-container.hosted a {text-decoration:none}
+#admin-section-operations .admin-section-heading {min-height:0}
+#admin-section-operations .admin-section-heading h3 {margin:0}
+@media(prefers-reduced-motion:no-preference) {
+  #admin-operations #ops-panel,.intel-orders details[open] .ops-ledger {animation:admin-section-enter 210ms var(--ease-spring)}
+  .intel-orders[aria-busy=true]:empty,#admin-operations>p[role=status]:only-child {animation:buyer-loading .8s ease-in-out alternate 4}
+}
+.ops-line,.ops-tools {justify-content:space-between}
+.ops-line label {max-width:190px}
+.ops-split {display:grid;gap:24px;grid-template-columns:repeat(auto-fit,minmax(min(285px,100%),1fr))}
+.ops-bars li {display:grid;align-items:center;grid-template-columns:5em 1fr minmax(6em,auto);gap:10px;margin:12px 0}
+.ops-bars i {height:10px;border-radius:2px;background:var(--accent-matcha)}
+.ops-list li,.ops-log li,.ops-ledger>div {display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px;padding:9px 0;border-bottom:1px solid var(--border-hairline);align-items:center}
+.ops-ledger dd {font-weight:600}
+.ops-log time,.intel-orders small {color:var(--ink-secondary);font-weight:400;display:block}
+.intel-review article {padding:12px;background:var(--status-pending-bg);margin-bottom:8px}
+.intel-orders details {padding:6px 0;border-bottom:1px solid var(--border-strong)}
+.intel-orders details[open] {background:var(--bg-card-muted);padding:8px 12px}
+.intel-orders summary {display:grid;grid-template-columns:1.4fr 1fr auto 18px;align-items:center;gap:10px}
+.intel-orders summary::after {content:'+';font-size:1.25rem}
+.intel-orders details[open] summary::after {content:'−'}
+.intel-orders small {margin-top:4px}
+.intel-orders ul {padding-left:1.2rem}
+.intel-orders[aria-busy=true]:empty,#admin-operations>p[role=status]:only-child {min-height:125px;background:repeating-linear-gradient(transparent 0 15px,var(--bg-card-muted) 15px 42px)}
+@media(max-width:720px){
+  .intel-orders summary {grid-template-columns:1fr auto}
+  :is(#payment-history,#admin-operations) :is(input,select) {font-size:16px}
+  .ops-bars li {font-size:.82rem}
+  #payment-history form label {flex-basis:100%}
+}

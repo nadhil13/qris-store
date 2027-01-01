@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import http from 'node:http';
-import { randomUUID } from 'node:crypto';
+import { randomUUID, createHash } from 'node:crypto';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -9,6 +9,8 @@ import { readFile } from 'node:fs/promises';
 const require = createRequire(import.meta.url);
 const { chromium } = require('playwright-core');
 for (const key of ['KV_REST_API_URL', 'UPSTASH_REDIS_REST_URL', 'VERCEL_ENV', 'VERCEL']) delete process.env[key];
+delete process.env.MIDTRANS_ENABLED;
+delete process.env.TELEGRAM_BOT_TOKEN;
 process.env.NODE_ENV = 'development';
 if (process.argv.includes('--redis')) {
   assert.match(process.env.INVENTORY_TEST_REDIS_URL, /^http:\/\/127\.0\.0\.1:\d+\/$/);
@@ -99,9 +101,49 @@ async function reserveFromHero(page) {
   await page.waitForSelector('#qris-svg-container svg');
   return order;
 }
+async function verifyHostedCheckout() {
+  const buyer=await open(390);
+  const original=globalThis.fetch;
+  const key=process.env.MIDTRANS_SERVER_KEY=randomUUID();
+  process.env.MIDTRANS_ENABLED='true';
+  process.env.MIDTRANS_PRODUCTION='false';
+  let payment;
+  globalThis.fetch=async (url,options)=>{
+    if (String(url).startsWith('https://app.sandbox.midtrans.com/')) {
+      const {order_id,gross_amount}=JSON.parse(options.body).transaction_details;
+      payment={order_id,gross_amount:gross_amount+'.00',currency:'IDR',transaction_id:randomUUID(),transaction_status:'settlement',status_code:'200'};
+      return Response.json({redirect_url:'https://app.sandbox.midtrans.com/snap/test'});
+    }
+    if (String(url).startsWith('https://api.sandbox.midtrans.com/')) return Response.json(payment);
+    return original(url,options);
+  };
+  try {
+    await buyer.click('#hero-showcase-btn');
+    await buyer.click('#header-cart-btn:visible, #mob-nav-cart:visible');
+    await buyer.fill('#customer-name','Pengujian gateway');
+    await buyer.fill('#customer-phone','081234567890');
+    await buyer.click('[data-shipping-id=pickup]');
+    await buyer.click('#btn-checkout');
+    await buyer.waitForSelector('#qris-svg-container a');
+    await audit(buyer,'midtrans');
+    assert.equal(await buyer.locator('#qris-svg-container svg').count(),0);
+    assert.equal(await buyer.locator('.qris-phone-helper-card').isVisible(),false);
+    const signature_key=createHash('sha512').update(payment.order_id+'200'+payment.gross_amount+key).digest('hex');
+    await post('gateway',{...payment,signature_key});
+    await buyer.waitForSelector('#receipt-modal-backdrop.open');
+    assert.equal(await buyer.textContent('#receipt-method'),'Midtrans');
+  } finally {
+    globalThis.fetch=original;
+    delete process.env.MIDTRANS_ENABLED;
+    delete process.env.MIDTRANS_SERVER_KEY;
+    await buyer.close();
+  }
+}
 async function verifyAdminOrders(admin) {
   const buyer = await open(1100);
+  const sse=buyer.waitForResponse(response=>response.url()===origin+'/api/events');
   const automatic = await reserveFromHero(buyer);
+  assert.match((await sse).headers()['content-type'],/^text\/event-stream/);
   await admin.waitForSelector('[data-admin-row="'+automatic.invoice+'"]');
   await admin.click('.admin-section-nav-item[data-admin-section=payments]');
   const start = Date.now();
@@ -112,7 +154,7 @@ async function verifyAdminOrders(admin) {
   const receipt = observed(buyer,'#receipt-modal-backdrop.open #receipt-invoice');
   const alert = observed(admin,'#admin-live-alert-banner.is-paid');
   const log = observed(admin,'#admin-webhook-activity-list').catch(() => null);
-  const payment = {amount:automatic.totals.total, reference:'browser-'+automatic.id};
+  const payment = {merchantAt:Date.now(),amount:automatic.totals.total, reference:'browser-'+automatic.id};
   await post('qris-webhook',payment,process.env.QRIS_WEBHOOK_SECRET);
   console.log('Webhook to API, buyer receipt, admin alert and log (ms)', Date.now()-start, await receipt, await alert, await log);
   check(await log, 'admin webhook log stale');
@@ -128,6 +170,10 @@ async function verifyAdminOrders(admin) {
   await admin.click('[data-action=dismissAdminAlert]');
   check(!await row.locator('.admin-badge-new').count(), 'dismissed order still marked new');
   await buyer.click('[data-action=closeReceiptModal]');
+  await buyer.click('.buyer-tools [data-buyer=history]');
+  await buyer.click('#buyer-body [data-buyer=reorder]');
+  await buyer.waitForSelector('#cart-drawer:not([inert]) .cart-item');
+  await buyer.keyboard.press('Escape');
   const manual = await reserveFromHero(buyer);
   await admin.click('[data-action=admin-confirm-payment][data-order-id="'+manual.id+'"]');
   await buyer.waitForSelector('#receipt-modal-backdrop.open');
@@ -376,6 +422,8 @@ try {
   if (showed) {
     check(!await page.locator('#toast-notification.show').count(),'toast overlaps receipt');
     await audit(page,'receipt');
+    const [invoice] = await Promise.all([page.waitForEvent('download'),page.click('.receipt-action-group [data-buyer=pdf]')]);
+    assert.ok((await readFile(await invoice.path(),'ascii')).includes(order.invoice));
     const details = await page.textContent('#receipt-items-list');
     check(details.includes('Diskon') && details.includes('Kemasan'), 'missing receipt breakdown');
     check((await page.textContent('#receipt-invoice')) === order.invoice, 'receipt mismatch');
@@ -398,6 +446,17 @@ try {
   await page.close();
   const desktop = await open(1366);
   await audit(desktop,'desktop');
+  await desktop.click('#theme-toggle');
+  await audit(desktop,'dark');
+  await desktop.click('#theme-toggle');
+  await desktop.locator('.buyer-heart').first().click();
+  await desktop.click('.buyer-tools [data-buyer=favorites]');
+  await desktop.waitForSelector('#buyer-body [data-buyer=detail]');
+  await desktop.click('#buyer-panel [data-buyer=close]');
+  await desktop.click('.buyer-tools [data-buyer=account]');
+  await desktop.click('#buyer-body [data-buyer=create]');
+  await desktop.waitForSelector('#buyer-body [data-buyer=key]');
+  await desktop.click('#buyer-panel [data-buyer=close]');
   await desktop.click('#audio-toggle-btn');
   await desktop.click('#audio-toggle-btn');
   await desktop.click('#story-tab-1');
@@ -446,8 +505,43 @@ try {
   const admin = await open(360,'/?admin=1');
   await admin.fill('#admin-login-password',process.env.INVENTORY_ADMIN_TOKEN);
   await admin.click('#admin-login-form [type=submit]');
-  for (const section of ['overview','orders','catalog','storefront','payments','tools']) {
+  for (const section of ['overview','orders','intelligence','operations','catalog','storefront','payments','tools']) {
     await admin.click('.admin-section-nav-item[data-admin-section='+section+']');
+    if (section==='intelligence') {
+      await admin.waitForSelector('.intel-orders summary');
+      const row=admin.locator('.intel-orders details').filter({hasText:'browser-inv_'}).first();
+      await row.locator('summary').click();
+      assert.ok(!/Belum tercatat/.test(await row.innerText()));
+    }
+    if (section==='operations') {
+      await admin.waitForSelector('.ops-bars');
+      await admin.click('#admin-operations [data-tab=team]');
+      await admin.fill('#admin-operations [name=name]','Kasir pengujian');
+      await admin.click('[data-op=create_cashier] button');
+      await admin.waitForSelector('#ops-key input');
+      const cashier = await open(390,'/?admin=1');
+      await cashier.fill('#admin-login-password',await admin.inputValue('#ops-key input'));
+      await cashier.click('#admin-login-form [type=submit]');
+      await cashier.waitForSelector('[data-op=add]');
+      assert.deepEqual(await cashier.locator('.admin-section-nav-item:visible').evaluateAll(els=>els.map(e=>e.dataset.adminSection)),['orders','operations']);
+      await cashier.evaluate(()=>window.dispatchEvent(new Event('focus')));
+      await audit(cashier,'cashier');
+      await cashier.close();
+      await admin.click('#admin-operations [data-tab=pos]');
+      await admin.click('[data-op=add] button');
+      await admin.fill('[name=cash]','99999999');
+      await admin.click('[data-op=pos] button');
+      await admin.click('.app-dialog button[type=submit]');
+      await admin.waitForSelector('#ops-message:has-text("Kembalian")');
+      await admin.click('#admin-operations [data-tab=report]');
+    }
+    if (section==='storefront') {
+      await admin.click('.offer-editor summary');
+      await admin.waitForSelector('.offer-editor form');
+      await admin.fill('.offer-editor [name=banner]','Promo hari ini');
+      await admin.click('.offer-editor [type=submit]');
+      await admin.waitForSelector('.offer-banner:has-text("Promo hari ini")',{state:'attached'});
+    }
     await audit(admin, section);
     if(section==='overview') check(await admin.locator('.admin-workspace-main').evaluate(el=>el.getBoundingClientRect().top<innerHeight/3),'mobile admin header too tall');
     if(section==='orders') await verifyAdminOrders(admin);
@@ -510,6 +604,7 @@ try {
   await admin.click('[data-action=logoutAdminSession]');
   await admin.close();
   await verifyPaymentRecovery();
+  await verifyHostedCheckout();
   await verifyBuyerControls();
   await verifyOfflineAndWhatsApp();
   assert.deepEqual([...issues], []);

@@ -66,6 +66,10 @@ Browser menggunakan data pesanan yang diterbitkan server untuk menjalankan langk
 
 Admin dapat mengonfirmasi pembayaran secara manual. Untuk penerusan notifikasi merchant, lihat [API webhook QRIS](API.md). Toko mencatat waktu masuk dan durasi proses di panel Pembayaran.
 
+Pembayaran resmi opsional memakai Midtrans Snap. Lihat [konfigurasi gateway, Telegram dan cadangan Redis](DEPLOYMENT.md#midtrans-snap). Panel **Riwayat pembayaran** memuat pencarian invoice, waktu tiap tahap dan rekonsiliasi. **Laporan & kasir** memuat omzet, produk terlaris, modal, pengeluaran, stok, akun, aktivitas dan transaksi POS. Isi modal setiap produk agar keuntungan bersih dapat dihitung.
+
+Di atas katalog, pembeli dapat menyimpan favorit, melihat 20 pesanan terbaru di browser yang sama, membeli ulang dan mengunduh faktur PDF transaksi lunas. Checkout tetap bisa dilakukan tanpa login. Untuk berbagi keranjang, pilih **Akun keranjang**, buat kunci di perangkat pertama dan masukkan di perangkat kedua. Hanya produk, varian dan jumlah yang disinkronkan. Simpan kunci secara pribadi. Data keranjang server kedaluwarsa 30 hari sesudah pembaruan terakhir.
+
 ## Melanjutkan dan melacak pesanan
 
 Simpan kode pesanan di layar QRIS. Bila tab tertutup, buka kembali toko di browser yang sama dan pilih **Lanjutkan pembayaran**. Keranjang juga menyediakan tombol ini. Waktu pembayaran tetap mengikuti batas awal 10 menit. Jika ada beberapa pesanan, buka **Lacak pesanan** dan pilih kode yang sesuai. Kode dapat dipakai saat menghubungi toko. Akses pelacak memerlukan data reservasi yang tersimpan di browser.
@@ -74,7 +78,7 @@ Untuk pesanan yang belum dibayar, pilih **Batalkan pesanan** lalu **Ya, batalkan
 
 ## Batas realtime
 
-Tab dalam satu browser menerima sinyal perubahan melalui `BroadcastChannel` atau event `storage`. Perangkat berbeda mengecek API secara berkala. Layar QRIS yang terlihat mengecek pesanan tiap detik selama koneksi lancar. Menghapus data browser dapat menghilangkan akses pembeli ke pelacak pesanan.
+Tab dalam satu browser menerima sinyal perubahan melalui `BroadcastChannel` atau event `storage`. Antarperangkat, layar pembayaran, pelacak dan dasbor menerima sinyal SSE dan mengambil status terbaru dari server. Pemeriksaan berkala tetap berjalan sebagai cadangan. Menghapus data browser dapat menghilangkan akses pembeli ke pelacak pesanan.
 
 ## Disclaimer demo dan QRIS
 
@@ -88,7 +92,10 @@ Katalog dan QRIS bawaan digunakan untuk demonstrasi. Status pesanan dan notifika
 - [x] Parser dan generator payload QRIS EMVCo.
 - [x] Autentikasi admin berbasis server.
 - [x] Database katalog dan pesanan lintas perangkat dengan Redis.
-- [ ] Webhook settlement pembayaran.
+- [x] Verifikasi Midtrans, pemantauan pembayaran dan antrean rekonsiliasi.
+- [x] SSE, riwayat invoice dan pengarsipan otomatis.
+- [x] Favorit, pembelian ulang, keranjang lintas perangkat dan faktur PDF.
+- [x] Promo, zona pengiriman, laporan toko dan POS dengan akun kasir.
 - [ ] Upload aset QRIS dengan validasi server.
 - [x] Test suite otomatis dependency-free.
 - [ ] Deployment pipeline.

@@ -10,7 +10,7 @@ Konfigurasikan secara privat di dashboard hosting:
 - `INVENTORY_ADMIN_TOKEN`: secret acak kuat untuk akses admin. Jangan taruh dalam HTML, JavaScript publik, Git, atau chat.
 - `NODE_ENV=production` untuk server produksi selain Vercel. `VERCEL_ENV=production` juga mengaktifkan pengamanan produksi.
 
-Produksi tanpa KV menolak request settings/orders dengan 503, tidak memakai memori proses. Inventori selalu membutuhkan KV, termasuk lokal. Token dimasukkan pada form admin dan hanya disimpan dalam memori halaman; reload memerlukan login ulang. Semua akses publik harus memakai HTTPS.
+Produksi tanpa KV menolak request settings/orders dengan 503, tidak memakai memori proses. Server pengembangan lokal tanpa KV memakai memori sementara. Data hilang saat proses berhenti. Token dimasukkan pada form admin dan hanya disimpan dalam memori halaman; reload memerlukan login ulang. Semua akses publik harus memakai HTTPS.
 
 ## Bootstrap dan migrasi
 
@@ -28,17 +28,38 @@ Pesanan baru menyimpan snapshot payload QRIS server. Perubahan QRIS merchant tid
 
 ## Reservasi dan pembayaran
 
-Checkout QRIS maupun WhatsApp menahan stok selama 10 menit berdasarkan waktu Redis. Harga, varian, ongkir, voucher, dan total dihitung server. Biaya server saat ini ditetapkan dalam `api/inventory.js`; perubahan konfigurasi komersial harus diselaraskan di server, bukan hanya browser.
+Checkout QRIS maupun WhatsApp menahan stok selama 10 menit berdasarkan waktu Redis. Harga, varian, ongkir, voucher, dan total dihitung server. Tarif standar berasal dari `api/inventory.js`. Atur tarif per wilayah, banner, voucher dan flash sale melalui **Storefront → Promo, voucher, dan tarif pengiriman**. Nama wilayah atau kode pos terpanjang yang cocok menentukan tarif. Kuota berlaku per kode voucher atau waktu mulai flash sale. Pembatalan atau kedaluwarsa mengembalikan kuota.
 
 Konfirmasi pembayaran oleh admin mengonsumsi reservasi tanpa pengurangan kedua. Pembatalan mengembalikan stok satu kali. Hold kedaluwarsa dikembalikan saat akses inventori berikutnya, maksimum 128 per panggilan; backlog dapat memberi 503 `RECLAIM_REQUIRED` dan perlu request ulang. Tidak ada janji pengembalian tepat pada detik expiry tanpa trafik.
 
 Untuk penerusan notifikasi merchant, pasang `QRIS_WEBHOOK_SECRET` terpisah dari token admin di server dan pengirim. Ikuti [kontrak webhook](API.md) dan uji pengiriman ulang di lingkungan uji. Tanpa pengaturan ini, admin dapat mengonfirmasi setelah memeriksa mutasi merchant. Penerusan notifikasi Android tidak memverifikasi settlement langsung ke penyedia.
 
-Untuk melacak keterlambatan, bandingkan waktu transaksi di merchant, waktu pengirim meneruskan notifikasi, jam masuk dan durasi server di **Admin → Pembayaran**, lalu waktu struk muncul. Samakan zona waktu setiap perangkat. Saat tab aktif, layar QRIS mengecek status per detik dan langsung mengecek lagi saat kembali ke tab. Gangguan jaringan memperpanjang jeda ulang hingga delapan detik. Interval tersebut tidak menjamin waktu penerimaan dana.
+### Midtrans Snap
 
-Saat dasbor terbuka di tab aktif, admin mengecek perubahan tiap detik. Panel Pembayaran juga membaca log tiap empat detik dan saat mendeteksi pembayaran QRIS otomatis. Tab tersembunyi menghentikan pengecekan berkala. Setelah tab kembali aktif, aplikasi meminta status terbaru. Pantau pemakaian Redis per sesi admin, terutama jika banyak kasir aktif.
+1. Gunakan basis data staging terpisah. Pasang `MIDTRANS_ENABLED=true`, `MIDTRANS_SERVER_KEY` dari akun sandbox dan `MIDTRANS_PRODUCTION=false` di server. Jangan menaruh Server Key di berkas publik.
+2. Atur Payment Notification URL di akun Midtrans ke `https://domain-toko-anda/api/gateway`. Ganti domain dengan alamat HTTPS toko. Pesanan QRIS baru membuka [halaman pembayaran Snap](https://docs.midtrans.com/reference/backend-integration) dengan nilai pesanan dari server. Pesanan lama tetap memakai cara bayar awal.
+3. Uji pembayaran di staging. Pastikan notifikasi bertanda tangan valid dan [status transaksi](https://docs.midtrans.com/reference/get-transaction-status) cocok sebelum pesanan berubah menjadi lunas. Uji pula notifikasi ulang dan transaksi yang melewati reservasi. Baca [panduan notifikasi Midtrans](https://docs.midtrans.com/docs/https-notification-webhooks). Pesanan Midtrans tidak dapat ditandai lunas secara manual.
+4. Setelah pengujian sandbox, gunakan Server Key dan URL notifikasi produksi serta `MIDTRANS_PRODUCTION=true` hanya pada deployment produksi. Pastikan semua transaksi sandbox sudah dipisahkan. Pembatalan lokal tidak membatalkan tautan yang telanjur dibuka di penyedia dan tidak memicu pengembalian dana. Periksa antrean rekonsiliasi jika dana tiba sesudah pembatalan.
 
-State inventori memiliki batas 5.000 catatan. Dasbor memuat 200 pesanan terbaru saat login dan mengambil perubahan berikutnya per halaman, termasuk pembayaran untuk pesanan lama. Ringkasan dan ekspor CSV mengikuti pesanan yang dimuat dalam sesi ini. Siapkan pemantauan kapasitas dan prosedur arsip yang diaudit sebelum batas tercapai. Saat ini belum ada arsip otomatis. Batasi trafik checkout di edge karena endpoint publik tidak memiliki rate limiter aplikasi.
+### Notifikasi dan pemantauan
+
+Untuk mengirim notifikasi pesanan baru dan pembayaran melalui [Telegram Bot API](https://core.telegram.org/bots/api#sendmessage), pasang `TELEGRAM_BOT_TOKEN` dan `TELEGRAM_CHAT_ID` milik toko di server. Pesan memuat invoice, status dan total. Pengiriman bersifat upaya terbaik, sekali per status. Jika tidak dipakai, kosongkan keduanya.
+
+Server menggunakan [Upstash Redis REST Pub/Sub](https://upstash.com/docs/redis/features/restapi) untuk SSE lintas instans. Izinkan respons streaming tanpa buffering pada `/api/events`. Koneksi berlangsung hingga 24 detik lalu tersambung lagi. Saat streaming gagal, aplikasi memakai pengecekan berkala dan menyegarkan data ketika tab kembali aktif. Server lokal menggunakan event proses yang sama.
+
+Buka **Riwayat pembayaran** untuk mencari invoice, menyaring tanggal WIB, membuka waktu tiap tahap dan meninjau ketidaksesuaian. Total waktu dihitung dari jam merchant hingga server menerima tanda notifikasi dari layar pemilik yang aktif. Penerus notifikasi merchant dapat mengirim `merchantAt` berupa milidetik Unix. Midtrans menggunakan `settlement_time` jika tersedia. QR di halaman penyedia berada di luar pengamatan toko. Jam yang tidak tersedia tidak diisi dengan perkiraan.
+
+Untuk nominal berbeda atau pembayaran terlambat, cocokkan invoice, referensi dan mutasi langsung di penyedia. Tombol **Catat hasil pemeriksaan** menutup kasus dan mencatat aktivitas tanpa menandai pembayaran lunas atau mengembalikan dana.
+
+### Arsip dan pemulihan
+
+Saat ada sedikitnya 400 catatan aktif, setiap reservasi baru bisa memindahkan hingga 100 pesanan selesai, batal atau kedaluwarsa yang sudah melewati jendela pembayaran dan berusia lebih dari 30 hari sejak perubahan terakhir. Saat mencapai 4.500 catatan, pesanan terminal yang melewati jendela pembayaran dapat segera dipindahkan. Limit pengaman 5.000 tetap berlaku jika seluruh catatan belum bisa diarsipkan.
+
+Redis menyimpan arsip di `atelier_inventory_v1:archive` dengan indeks `:index` dan `:refs` di bawah kunci arsip. Riwayat dan laporan meliputi arsip. Ringkasan dan CSV cepat tetap memakai data sesi yang dimulai dengan 200 pesanan terbaru.
+
+Saat inventori berisi pesanan dan pertama kali berubah pada hari UTC tersebut, server menyalin inventori aktif, pengaturan dan promo ke hash `atelier_inventory_v1:daily:<nomor-hari-Unix>` dengan masa simpan tujuh hari. Hari tanpa perubahan tidak membuat salinan. Cadangan ini berada di Redis yang sama. Aktifkan pula snapshot terpisah untuk seluruh basis data agar arsip, akun, antrean dan log dapat dipulihkan jika Redis hilang.
+
+Uji pemulihan di Redis terisolasi. Muat snapshot lengkap, lalu bandingkan bidang `inventory`, `settings` dan `offers` dengan kunci aktif `atelier_inventory_v1`, `atelier_settings` dan `atelier_inventory_v1:offers`. Periksa urutan invoice, stok, reservasi, kuota, arsip dan setiap pembayaran sesudah waktu snapshot sebelum memindahkan trafik. Batasi akses cadangan karena berisi data pelanggan.
 
 ## Verifikasi
 

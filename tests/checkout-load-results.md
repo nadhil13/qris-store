@@ -2,7 +2,22 @@
 
 Pengujian lokal 28 Desember 2026 menggunakan Node 24.22.1 dalam mode produksi, Redis 5.0.14.1 sementara dan perantara HTTP lokal. Setiap putaran dimulai dari inventori kosong dan katalog contoh. Kode unik QRIS aktif. Token dan data pesanan dibuat khusus untuk pengujian. Tidak ada transaksi keuangan atau akses ke toko live.
 
-## Hasil setelah perbaikan
+## Verifikasi 300 pembeli dengan SSE dan arsip
+
+Pada pengujian lokal 1 Januari 2027, tiap pembaca status memakai koneksi sendiri. Alat uji sebelumnya meneruskan nomor koneksi sebagai argumen autentikasi dan membuat permintaan baca menunggu satu koneksi bersama. Karena itu, angka pengujian Desember di bawah memakai kondisi berbeda.
+
+| Gelombang HTTP | Berhasil | p95 | Terlama |
+| --- | ---: | ---: | ---: |
+| Checkout | 300/300 | 1.495 ms | 1.625 ms |
+| Pengulangan checkout | 20/20 | 114 ms | 119 ms |
+| Pembacaan status | 300/300 | 115 ms | 116 ms |
+| Konfirmasi, kirim ulang, dan pembacaan | 900/900 | 746 ms | 764 ms |
+
+Dengan alat uji yang sama, p95 gelombang campuran sebelum penggabungan konfirmasi adalah 3.319 ms. Pembacaan status dan konfirmasi webhook yang tiba pada putaran event loop yang sama kini diproses dalam kelompok terpisah berisi maksimal 32 permintaan. Setiap permintaan mempertahankan pemeriksaan akses dan hasil sendiri. Redis mencatat 300 pesanan lunas, stok nol, dan tidak ada reservasi tersisa.
+
+Angka ini mengukur permintaan HTTP ke server lokal melalui perantara Redis. Waktu merchant, jaringan publik, penyedia pembayaran dan pengiriman Telegram tidak termasuk. Untuk mengulang pengujian, gunakan `node tests/run-inventory-redis.mjs --checkout 300 all-paid`. Jalankan `node tests/run-inventory-redis.mjs --browser` untuk mengukur waktu webhook simulasi hingga struk dan notifikasi admin tampil.
+
+## Hasil Desember 2026
 
 | Pembeli | Stok awal | Checkout berhasil | Ditolak karena habis | Lunas | Dibatalkan | Stok akhir | p95 checkout | Permintaan campuran berhasil | p95 campuran |
 | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |

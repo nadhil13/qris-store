@@ -140,6 +140,25 @@ test('admin orders live only in memory and are cleared by logout', async () => {
   assert.equal(store.getAdminOrder('inv_stranger'), null);
 });
 
+test('admin incremental reads follow the last delivered page and reset on login', async () => {
+  const urls = [];
+  inventory.setInventoryAdminToken('first');
+  globalThis.fetch = async url => {
+    urls.push(url);
+    const revision = urls.length === 1 ? 10 : 250;
+    const nextRevision = urls.length === 2 ? 210 : revision;
+    return response({orders:[], nextRevision, stock:{revision,products:{}}});
+  };
+  await inventory.listInventoryOrders();
+  await inventory.syncInventory();
+  await inventory.syncInventory();
+  inventory.setInventoryAdminToken('');
+  inventory.setInventoryAdminToken('next');
+  await inventory.syncInventory();
+  inventory.setInventoryAdminToken('');
+  assert.deepEqual(urls.map(url => new URL(url,'https://shop.test').searchParams.get('since')), [null,'10','210',null]);
+});
+
 test('admin response arriving after logout cannot repopulate the cache', async () => {
   inventory.setInventoryAdminToken('old-session');
   let resolve;

@@ -36,7 +36,9 @@ Untuk penerusan notifikasi merchant, pasang `QRIS_WEBHOOK_SECRET` terpisah dari 
 
 Untuk melacak keterlambatan, bandingkan waktu transaksi di merchant, waktu pengirim meneruskan notifikasi, jam masuk dan durasi server di **Admin → Pembayaran**, lalu waktu struk muncul. Samakan zona waktu setiap perangkat. Saat tab aktif, layar QRIS mengecek status per detik dan langsung mengecek lagi saat kembali ke tab. Gangguan jaringan memperpanjang jeda ulang hingga delapan detik. Interval tersebut tidak menjamin waktu penerimaan dana.
 
-State inventori memiliki batas 5.000 catatan. Daftar admin menampilkan 200 terbaru, tetapi hold tidak dipangkas bersama daftar. Siapkan pemantauan kapasitas dan prosedur arsip yang diaudit sebelum batas tercapai; saat ini belum ada arsip otomatis. Batasi trafik checkout di edge karena endpoint publik tidak memiliki rate limiter aplikasi.
+Saat dasbor terbuka di tab aktif, admin mengecek perubahan tiap detik. Panel Pembayaran juga membaca log tiap empat detik dan saat mendeteksi pembayaran QRIS otomatis. Tab tersembunyi menghentikan pengecekan berkala. Setelah tab kembali aktif, aplikasi meminta status terbaru. Pantau pemakaian Redis per sesi admin, terutama jika banyak kasir aktif.
+
+State inventori memiliki batas 5.000 catatan. Dasbor memuat 200 pesanan terbaru saat login dan mengambil perubahan berikutnya per halaman, termasuk pembayaran untuk pesanan lama. Ringkasan dan ekspor CSV mengikuti pesanan yang dimuat dalam sesi ini. Siapkan pemantauan kapasitas dan prosedur arsip yang diaudit sebelum batas tercapai. Saat ini belum ada arsip otomatis. Batasi trafik checkout di edge karena endpoint publik tidak memiliki rate limiter aplikasi.
 
 ## Verifikasi
 

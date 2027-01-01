@@ -17,8 +17,8 @@
     <link rel="stylesheet"
       href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,400;0,600;0,700;1,400&family=Plus+Jakarta+Sans:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap">
   </noscript>
-  <link rel="stylesheet" href="styles/main.min.css?v=20261228-v35">
-  <link rel="modulepreload" href="scripts/app.min.js?v=20261228-v35">
+  <link rel="stylesheet" href="styles/main.min.css?v=20270101-v36">
+  <link rel="modulepreload" href="scripts/app.min.js?v=20270101-v36">
   <link rel="modulepreload" href="scripts/core/store.js">
   <link rel="modulepreload" href="scripts/core/inventory.js">
   <link rel="modulepreload" href="scripts/core/catalog.js">
@@ -45,7 +45,7 @@
     "currenciesAccepted": "IDR"
   }
   </script>
-  <script defer src="scripts/bootstrap.min.js?v=20261228-v35"></script>
+  <script defer src="scripts/bootstrap.min.js?v=20270101-v36"></script>
 </head>
 
 <body>
@@ -1069,7 +1069,7 @@
             <section id="admin-section-overview" class="admin-section-view" aria-labelledby="admin-overview-title">
               <div class="admin-section-heading">
                 <div>
-                  <h3 id="admin-overview-title">Ringkasan operasional hari ini</h3>
+                  <h3 id="admin-overview-title">Ringkasan operasional toko</h3>
                   <p>Pantau antrean pesanan yang butuh konfirmasi, stok produk, dan kesiapan QRIS dari satu tempat.</p>
                 </div>
                 <div class="admin-section-actions">
@@ -1134,8 +1134,7 @@
                 <section class="admin-ops-summary" id="admin-ops-summary" aria-label="Ringkasan operasional">
                   <div class="admin-ops-intro">
                     <h4>Pesanan yang perlu perhatian</h4>
-                    <p id="admin-sync-status">Data lokal tersimpan di browser ini. Perubahan antar-tab akan muncul
-                      otomatis.</p>
+                    <p id="admin-sync-status">Saat masuk, dasbor memuat hingga 200 pesanan terbaru. Angka di bawah mengikuti daftar yang tampil dan diperbarui selama sesi ini.</p>
                   </div>
                   <div class="admin-ops-counts">
                     <div class="admin-ops-count">
@@ -1159,7 +1158,7 @@
                   <div class="metric-card">
                     <span class="metric-title">Total Pesanan</span>
                     <span class="metric-value" id="admin-metric-orders">0</span>
-                    <span class="metric-sub">Semua pesanan tercatat</span>
+                    <span class="metric-sub">Pesanan dalam daftar</span>
                   </div>
                   <div class="metric-card">
                     <span class="metric-title">Rata-rata Order Lunas</span>
@@ -1568,7 +1567,7 @@
   <!-- GSAP Animation Engines (Local; QRCode ESM & jsQR loaded as needed) -->
   <script defer src="scripts/vendor/gsap.min.js"></script>
   <script defer src="scripts/vendor/ScrollTrigger.min.js"></script>
-  <script type="module" src="scripts/app.min.js?v=20261228-v35"></script>
+  <script type="module" src="scripts/app.min.js?v=20270101-v36"></script>
 </body>
 
 </html>

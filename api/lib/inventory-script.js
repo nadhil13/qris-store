@@ -93,6 +93,7 @@ local function run()
     end
   end
   local function transition(order,status,note)
+    state.orders[order.id].changedRevision=state.revision+1
     local updatedAt=math.max(now,(tonumber(order.updatedAt) or 0)+1)
     order.status=status; order.updatedAt=updatedAt
     table.insert(order.timeline,{status=status,at=updatedAt,by='server',note=note or ''})
@@ -113,6 +114,16 @@ local function run()
     if input.action=='stock' then return {ok=true,stock=snapshot(),reclaimPending=#expired>RECLAIM_LIMIT} end
     if input.action=='list' then
       local records={}
+      if input.since and input.since<=state.revision then
+        for _,record in pairs(state.orders) do
+          if (record.changedRevision or 0)>input.since then table.insert(records,record) end
+        end
+        table.sort(records,function(a,b) return a.changedRevision<b.changedRevision end)
+        local orders={}
+        for i=1,math.min(#records,200) do table.insert(orders,records[i].order) end
+        local nextRevision=#records>200 and records[200].changedRevision or state.revision
+        return {ok=true,orders=orders,nextRevision=nextRevision,stock=snapshot(),reclaimPending=#expired>RECLAIM_LIMIT}
+      end
       for _,record in pairs(state.orders) do table.insert(records,record) end
       table.sort(records,function(a,b) return a.sequence>b.sequence end)
       local orders={}
@@ -221,7 +232,7 @@ local function run()
       local order={id=input.id,invoice='AN' .. tostring(now) .. '-' .. tostring(state.sequence+1),createdAt=now,updatedAt=now,expiresAt=now+600000,status='awaiting_payment',items=items,totals=totals,voucherCode=input.voucherCode,customer=input.customer,shipping=shipping,payment={method=input.paymentMethod,payload=payload,paidAt=cjson.null,confirmedBy=cjson.null},timeline={{status='awaiting_payment',at=now,by='pelanggan'}}}
       for id,qty in pairs(quantities) do if state.stock[id]~=cjson.null then state.stock[id]=state.stock[id]-qty end end
       state.sequence=state.sequence+1
-      state.orders[input.id]={order=order,capabilityHash=input.capabilityHash,fingerprint=input.fingerprint,sequence=state.sequence,quantities=quantities}
+      state.orders[input.id]={order=order,capabilityHash=input.capabilityHash,fingerprint=input.fingerprint,sequence=state.sequence,quantities=quantities,changedRevision=state.revision+1}
       state.holds[input.id]={expiresAt=order.expiresAt,quantities=quantities}
       state.revision=state.revision+1
       return success(order)

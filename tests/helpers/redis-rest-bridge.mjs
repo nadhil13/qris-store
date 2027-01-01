@@ -95,6 +95,10 @@ export async function startRedisRestBridge(redisPort) {
       req.resume();
       return reply(401, { error: 'Unauthorized' });
     }
+    if (req.method === 'GET' && ['/get/atelier_settings', '/get/atelier_orders'].includes(req.url)) {
+      try { return reply(200, {result: await execute(['GET', req.url.slice(5)])}); }
+      catch { return reply(503, {error: 'Temporary Redis unavailable'}); }
+    }
     if (req.method !== 'POST' || req.url !== '/') {
       req.resume();
       return reply(405, { error: 'POST / required' });

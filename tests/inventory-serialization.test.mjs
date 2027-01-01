@@ -92,6 +92,30 @@ test('Redis keeps inventory untouched on reads, failed reservations and identica
 
 const limited = {qris:{uniqueCodeEnabled:true}, products:[{id:'items', name:'Test', price:10000, stock:1000, category:'digital'}]};
 const single = id => ({...draft(id), items:[{productId:'items',qty:1,variant:'',note:''}]});
+async function checkAdminChanges(run) {
+  const first = await run(single('oldest'));
+  for (let i = 0; i < 200; i++) await run(single('new_' + i));
+  const initial = await run({action:'list'});
+  assert.equal(initial.orders.length, 200);
+  assert.ok(!initial.orders.some(o => o.id === 'oldest'));
+  const since = initial.stock.revision;
+  assert.deepEqual((await run({action:'list', since})).orders, []);
+  const batch = await run({action:'list', since:0});
+  assert.equal(batch.orders.length, 200);
+  assert.equal(batch.nextRevision, 200);
+  assert.equal((await run({action:'list', since:batch.nextRevision})).orders[0].id, 'new_199');
+  await run({action:'webhook_confirm', id:'oldest', amount:first.order.totals.total, reference:'test-old'});
+  const changed = await run({action:'list', since});
+  assert.deepEqual(changed.orders.map(o => [o.id,o.status]), [['oldest','paid']]);
+  assert.deepEqual((await run({action:'list', since:changed.stock.revision})).orders, []);
+}
+test('admin receives payments outside the latest 200 orders locally', async () => {
+  const engine = createLocalInventoryEngine({getSettings:()=>limited});
+  await checkAdminChanges(input => engine.execute(input));
+});
+test('admin receives payments outside the latest 200 orders in Redis', async () => {
+  await fixture(({run}) => checkAdminChanges(run), limited);
+});
 async function checkBuyerCancellation(run) {
   const {order} = await run(single('first'));
   const cancel = {action:'cancel_own',id:'first',capabilityHash:draft().capabilityHash};

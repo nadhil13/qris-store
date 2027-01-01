@@ -33,6 +33,23 @@ afterEach(() => {
   }
 });
 
+test('an unavailable admin log is distinct from a successful empty log', async () => {
+  const {default:handler} = await import('../api/qris-webhook.js');
+  process.env.KV_REST_API_URL = 'http://127.0.0.1';
+  process.env.KV_REST_API_TOKEN = 'local-test';
+  process.env.INVENTORY_ADMIN_TOKEN = 'test-admin';
+  const req = {method:'GET',headers:{authorization:'Bearer test-admin'}};
+  const res = {setHeader(){},status(n){this.code=n;return this;},json(body){this.body=body;}};
+  globalThis.fetch = async () => { throw Error('offline'); };
+  await handler(req,res);
+  assert.equal(res.code,503);
+  assert.equal(res.body.code,'WEBHOOK_LOG_UNAVAILABLE');
+  globalThis.fetch = async () => ({ok:true,json:async()=>({result:[]})});
+  await handler(req,res);
+  assert.equal(res.code,200);
+  assert.deepEqual(res.body.recentEvents,[]);
+});
+
 test('only identical concurrent notifications with a reference share the pending Redis confirmation', async () => {
   const {default:handler} = await import('../api/qris-webhook.js');
   process.env.KV_REST_API_URL = 'http://127.0.0.1';
@@ -84,6 +101,11 @@ test('parseIndonesianAmount extracts Rupiah totals from GoPay Merchant notificat
   }
   assert.equal(parseIndonesianAmount({ text: 'Pembayaran Rp54.000 dari pelanggan' }), 54000);
   assert.equal(parseIndonesianAmount({ success: 'false', amount: 54000 }), null);
+  assert.equal(parseIndonesianAmount({ amount:54000, nominal:'52.000' }), null);
+  assert.equal(parseIndonesianAmount({ amount:54000, nominal:'54.000' }), 54000);
+  for (const text of ['Pembayaran QRIS tidak sukses Rp54.000 dari pelanggan', 'Pembayaran Rp54.000 belum lunas', 'Pembayaran tidak jadi masuk Rp54.000', 'Pembayaran QRIS masuk Rp54.000 dibalikkan']) {
+    assert.equal(parseIndonesianAmount({ text }), null, text);
+  }
 });
 
 test('qris-webhook fails closed without secret/auth before reading body and confirms unique-code & single matching orders', async () => {
@@ -154,6 +176,10 @@ test('qris-webhook fails closed without secret/auth before reading body and conf
   assert.ok(second.order.totals.uniqueCode >= 101 && second.order.totals.uniqueCode <= 999);
   assert.notEqual(first.order.totals.total, second.order.totals.total);
   const stockAfterReserve = second.stock.products['prod-01'];
+  for (const detail of [{orderId:42}, {invoice:123}, {orderId:'ord_u1',id:'ord_u2'}, {reference:'one',ref:'two'}]) {
+    const invalid = await callWebhook('POST', {amount:first.order.totals.total,...detail}, {authorization:'Bearer gopay-webhook-secret'});
+    assert.equal(invalid.statusCode, 400);
+  }
 
   // Forward GoPay Merchant notification matching first order
   const paidRes = await callWebhook(

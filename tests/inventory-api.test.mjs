@@ -55,6 +55,18 @@ test('GET never lists customer orders publicly; lookup requires a capability', a
   assert.equal((await request('GET',null,{})).statusCode,200);
   assert.equal(JSON.parse(calls[0].command[5]).action,'stock');
 });
+test('incremental lists require admin access and an exact nonnegative revision', async () => {
+  kv();
+  process.env.INVENTORY_ADMIN_TOKEN = 'admin-test';
+  const query = {action:'list',since:'0'};
+  assert.equal((await request('GET',null,query)).statusCode,401);
+  for (const since of ['-1','2.5','1e2','','9007199254740992',['0']]) {
+    assert.equal((await request('GET',null,{...query,since},'admin-test')).statusCode,400);
+  }
+  const calls = mock({ok:true,orders:[],nextRevision:0});
+  assert.equal((await request('GET',null,query,'admin-test')).body.nextRevision,0);
+  assert.equal(JSON.parse(calls[0].command[5]).since,0);
+});
 test('reserve submits one atomic script with hashed capability and normalized immutable fingerprint', async () => {
   kv(); const calls=mock({ok:true,order:{id:'ord_test'},stock:{revision:1,products:{}}});
   const response=await request(); assert.equal(response.statusCode,200);

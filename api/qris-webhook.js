@@ -26,7 +26,7 @@ function cleanAmountNumber(raw) {
   return Number.isSafeInteger(parsed) && parsed > 0 ? parsed : null;
 }
 
-const rejectedPayment = /\b(?:gagal|ditolak|dibatalkan|batal|tertunda|menunggu|belum|kedaluwarsa|pengembalian|refund(?:ed)?|pending|failed|cancelled|canceled|declined|reversed|expired|unsuccessful|tidak\s+(?:berhasil|diterima|masuk)|keluar|tarik\s+(?:tunai|saldo)|penarikan|transfer\s+ke|terkirim|mengirim|membayar)\b/i;
+const rejectedPayment = /\b(?:gagal|ditolak|dibatalkan|batal|tertunda|menunggu|belum|kedaluwarsa|pengembalian|dikembalikan|dibalikkan|refund(?:ed)?|pending|failed|cancelled|canceled|declined|reversed|expired|unsuccessful|tidak\s+(?:berhasil|diterima|masuk|sukses|jadi|lunas|dibayar)|keluar|tarik\s+(?:tunai|saldo)|penarikan|transfer\s+ke|terkirim|mengirim|membayar)\b/i;
 const incomingPayment = /\b(?:diterima|terima|menerima|masuk|dibayar|lunas|dari pelanggan|payment received|received payment)\b/i;
 
 export function parseIndonesianAmount(payload) {
@@ -43,9 +43,9 @@ export function parseIndonesianAmount(payload) {
     ].filter((part) => typeof part === 'string' && part.trim()).join(' ');
     if ((payload.success != null && !/^(?:true|1)$/i.test(String(payload.success).trim())) || rejectedPayment.test(textCandidate)
       || [payload.status, payload.transaction_status, payload.payment_status].some(s => s != null && !/^(?:success|successful|paid|settled|settlement|completed|berhasil|lunas)$/i.test(String(s).trim()))) return null;
-    for (const key of ['amount', 'nominal', 'total', 'gross_amount', 'value']) {
-      if (payload[key] != null) return cleanAmountNumber(payload[key]);
-    }
+    const amounts = ['amount', 'nominal', 'total', 'gross_amount', 'value']
+      .filter(key => payload[key] != null).map(key => cleanAmountNumber(payload[key]));
+    if (amounts.length) return amounts.every(amount => amount === amounts[0]) ? amounts[0] : null;
     if (textCandidate) return parseIndonesianAmount(textCandidate);
     return null;
   }
@@ -165,13 +165,14 @@ async function readWebhookEvents(kv, useMemory = false) {
   if (useMemory || !kv) return MEMORY_WEBHOOK_LOGS.slice(0, MAX_WEBHOOK_LOGS);
   try {
     const res = await kvCommand(kv, ['LRANGE', WEBHOOK_LOG_KEY, 0, MAX_WEBHOOK_LOGS - 1]);
-    const list = Array.isArray(res?.result) ? res.result : [];
+    if (!Array.isArray(res?.result)) return null;
+    const list = res.result;
     return list.map((raw) => {
       try { return sanitizeEvent(typeof raw === 'string' ? JSON.parse(raw) : raw); }
       catch { return null; }
     }).filter(Boolean);
   } catch {
-    return [];
+    return null;
   }
 }
 
@@ -279,6 +280,7 @@ export default async function handler(req, res, { localExecutor } = {}) {
     const secretConfigured = Boolean(normalizeSecret(process.env.QRIS_WEBHOOK_SECRET));
     const isAdmin = authorizeInventoryAdmin(req) === 0;
     const recentEvents = isAdmin ? await readWebhookEvents(kv, useMemoryLog) : undefined;
+    if (recentEvents === null) return send(503, { ok: false, code: 'WEBHOOK_LOG_UNAVAILABLE' });
     return send(200, {
       ok: true,
       configured: secretConfigured,
@@ -319,12 +321,20 @@ export default async function handler(req, res, { localExecutor } = {}) {
   }
 
   const amount = parseIndonesianAmount(body);
-  const idRaw = typeof body.orderId === 'string' ? body.orderId : (typeof body.id === 'string' ? body.id : '');
-  const id = VALID_ID.test(idRaw.trim()) ? idRaw.trim() : '';
-  const invoice = typeof body.invoice === 'string' ? body.invoice.trim().slice(0, 64) : '';
-  const reference = typeof body.reference === 'string'
-    ? body.reference.trim().slice(0, 120)
-    : (typeof body.ref === 'string' ? body.ref.trim().slice(0, 120) : '');
+  // A malformed identifier must never fall back to an amount-only confirmation.
+  const identifier = (keys, maxLength) => {
+    const values = keys.filter(key => Object.hasOwn(body, key))
+      .map(key => typeof body[key] === 'string' ? body[key].trim() : '');
+    if (!values.length) return '';
+    return values.every(value => value && value.length <= maxLength && value === values[0]) ? values[0] : null;
+  };
+  const id = identifier(['orderId', 'id'], 80);
+  const invoice = identifier(['invoice'], 64);
+  const reference = identifier(['reference', 'ref'], 120);
+  if (id === null || (id && !VALID_ID.test(id)) || invoice === null || reference === null) {
+    await logEvent({ status: 400, code: 'INVALID_REQUEST', snippet: 'Identitas transaksi tidak valid atau bertentangan' });
+    return send(400, { ok: false, code: 'INVALID_REQUEST' });
+  }
   const textSnippet = [body.title, body.text, body.message, body.notification, body.body]
     .filter((part) => typeof part === 'string' && part.trim())
     .join(' ')
@@ -335,7 +345,6 @@ export default async function handler(req, res, { localExecutor } = {}) {
     ? body.note.trim().slice(0, 200)
     : (textSnippet ? `GoPay Merchant: ${textSnippet}` : 'Verifikasi otomatis GoPay Merchant');
 
-  if (idRaw && !id) return send(400, { ok: false, code: 'INVALID_REQUEST' });
   if (!(Number.isInteger(amount) && amount > 0)) {
     await logEvent({ status: 400, code: 'AMOUNT_NOT_FOUND', snippet: textSnippet || 'Teks tanpa nominal Rp' });
     return send(400, { ok: false, code: 'AMOUNT_NOT_FOUND' });

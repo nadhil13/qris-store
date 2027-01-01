@@ -180,14 +180,32 @@ async function readInventoryOrder(id) {
   if (record.pending) finishReservation(id);
   return order;
 }
-export async function listInventoryOrders() {
-  const result = await request('list', { admin: true });
+let listSession;
+let listRevision;
+export async function listInventoryOrders({ changesOnly = false } = {}) {
+  const session = getAdminSessionVersion();
+  const since = changesOnly && session === listSession ? listRevision : undefined;
+  const result = await request('list', { admin: true, query: since == null ? {} : { since } });
+  if (session !== getAdminSessionVersion()) throw Error('Sesi admin berubah. Masuk kembali.');
   if (!Array.isArray(result.orders)) throw Error('Respons daftar pesanan tidak valid.');
+  const revision = result.nextRevision ?? result.stock?.revision;
+  const commitRevision = () => {
+    if (!Number.isSafeInteger(revision) || revision < 0) return;
+    if (session !== listSession || (since != null && since === listRevision)) {
+      listSession = session;
+      listRevision = revision;
+    }
+  };
+  if (!result.orders.length) {
+    commitRevision();
+    return [];
+  }
   const orderSignature = () => getAdminOrders()
     .map((o) => `${o.id}:${o.status}:${o.updatedAt || 0}:${o.revision ?? ''}`)
     .join('|');
   const before = orderSignature();
   const saved = result.orders.map((order) => accept(order, { silent: true }));
+  commitRevision();
   if (orderSignature() !== before) {
     notifyOrdersBatch({ type: 'admin-inventory' });
   }
@@ -201,7 +219,7 @@ export async function syncInventory({ watchedOrderId } = {}) {
   if (syncing) return false;
   syncing = true;
   try {
-    if (hasInventoryAdminToken()) await listInventoryOrders();
+    if (hasInventoryAdminToken()) await listInventoryOrders({ changesOnly: true });
     else {
       const known = new Map(getOrders().map(o => [o.id, o]));
       const targets = getReservations().filter(r => r.payload.id !== watchedOrderId

@@ -174,7 +174,7 @@ export function toggleFooterPrivacy(forceOpen) {
   }
   scheduleScrollTriggerRefresh();
   if (shouldOpen && forceOpen === true) {
-    panel.scrollIntoView?.({ behavior: 'smooth', block: 'nearest' });
+    panel.scrollIntoView?.({ behavior: isReducedMotion() ? 'instant' : 'smooth', block: 'nearest' });
     panel.focus?.({ preventScroll: true });
   }
   return shouldOpen;
@@ -973,7 +973,7 @@ function validateCheckoutCustomer({ digitalOnly = false, shippingId = 'instant' 
   if (firstMessage) {
     if (firstInvalid) {
       firstInvalid.focus?.();
-      firstInvalid.scrollIntoView?.({ behavior: 'smooth', block: 'center' });
+      firstInvalid.scrollIntoView?.({ behavior: isReducedMotion() ? 'instant' : 'smooth', block: 'center' });
     }
     showToast(firstMessage);
     return false;
@@ -2311,7 +2311,7 @@ export async function ensureAdminUI() {
     const basePath = metaUrl.split("?")[0];
     const query = metaUrl.includes("?") ? `?${metaUrl.split("?")[1]}` : "";
     const target = basePath.endsWith(".min.js")
-      ? "./admin-ui.min.js?v=20261228-v35"
+      ? "./admin-ui.min.js?v=20270101-v36"
       : `./admin-ui.js${query}`;
     adminModulePromise = import(target).then((mod) => {
       adminModule = mod;
@@ -2341,11 +2341,11 @@ export const logoutAdminSession = () => withAdminSync("logoutAdminSession");
 export const retryAdminOrdersSync = () => withAdminAsync("retryAdminOrdersSync");
 export const openAdminDashboardModal = () => withAdminSync("openAdminDashboardModal");
 export const closeAdminDashboardModal = () => withAdminSync("closeAdminDashboardModal");
-export const switchAdminSection = (sectionName) => withAdminSync("switchAdminSection", sectionName);
+export const switchAdminSection = (sectionName, invoice) => withAdminSync("switchAdminSection", sectionName, invoice);
 export const checkWebhookStatus = (opts) => withAdminAsync("checkWebhookStatus", opts);
 export const toggleUniqueCodeSetting = (enabled) => withAdminAsync("toggleUniqueCodeSetting", enabled);
 export const dismissAdminAlert = () => withAdminSync("dismissAdminAlert");
-export const openOrdersFromAlert = () => withAdminSync("openOrdersFromAlert");
+export const openOrdersFromAlert = (invoice) => withAdminSync("openOrdersFromAlert", invoice);
 export const refreshAdminDashboard = () => withAdminSync("refreshAdminDashboard");
 export const syncProductCategoryOptions = (preferredValue) => withAdminSync("syncProductCategoryOptions", preferredValue);
 export const toggleCustomCategoryInput = (forceOpen) => withAdminSync("toggleCustomCategoryInput", forceOpen);
@@ -2424,6 +2424,17 @@ export function focusMobileSearch() {
 export function initEventBindings() {
   if (initEventBindings._bound) return;
   initEventBindings._bound = true;
+  const handlePhoto = (img, failed) => {
+    const frame = img?.parentElement;
+    if (frame?.matches?.('.showcase-img-wrap, .story-photo-wrap, .quick-view-media, .card-media, .cart-item-thumb')) {
+      frame.classList.toggle('photo-unavailable', failed);
+    }
+  };
+  document.addEventListener('error', event => handlePhoto(event.target, true), true);
+  document.addEventListener('load', event => handlePhoto(event.target, false), true);
+  for (const img of Array.from(document.images || [])) {
+    if (img.complete && !img.naturalWidth) handlePhoto(img, true);
+  }
   document.getElementById('tracker-order-select')?.addEventListener?.('change', event => {
     openOrderTrackerModal(event.target.value);
   });
@@ -2637,7 +2648,7 @@ export function initEventBindings() {
     } else if (action === 'closeAdminDashboardModal') {
       closeAdminDashboardModal();
     } else if (action === 'switchAdminSection') {
-      switchAdminSection(trigger.dataset.adminSection);
+      switchAdminSection(trigger.dataset.adminSection, trigger.dataset.invoice);
     } else if (action === 'toggleAddProductForm') {
       const arg = trigger.dataset.arg;
       toggleAddProductForm(arg === 'false' ? false : arg === 'true' ? true : undefined);
@@ -2668,7 +2679,7 @@ export function initEventBindings() {
     } else if (action === 'retryAdminOrdersSync') {
       retryAdminOrdersSync();
     } else if (action === 'openOrdersFromAlert') {
-      openOrdersFromAlert();
+      openOrdersFromAlert(trigger.dataset.invoice);
     } else if (action === 'dismissAdminAlert') {
       dismissAdminAlert();
     } else if (action === 'triggerQRISUpload') {
@@ -2762,7 +2773,7 @@ export function initRealtimeSync() {
         }
         if (state.adminAuthenticated) {
           if (change.remote && change.type !== 'admin-inventory') {
-            listInventoryOrders().then(() => refreshAdminDashboard()).catch(() => { });
+            listInventoryOrders({ changesOnly: true }).catch(error => adminModule?.reportAdminOrderSync?.(error));
           } else {
             refreshAdminDashboard();
           }
@@ -2806,6 +2817,7 @@ export function initRealtimeSync() {
       storyTabs.forEach((btn) => {
         const isTarget = btn?.dataset?.storyStep === String(step);
         if (isTarget) activeTabBtn = btn;
+        btn.tabIndex = isTarget ? 0 : -1;
         btn.classList?.toggle?.('active', isTarget);
         btn.setAttribute?.('aria-selected', isTarget ? 'true' : 'false');
       });
@@ -2846,16 +2858,17 @@ export function initRealtimeSync() {
     applyStoryStepFn = applyStoryStep;
 
     storyTabs.forEach((btn, idx) => {
+      btn.tabIndex = idx === 0 ? 0 : -1;
       btn.addEventListener?.('click', () => {
         sfx.playClick();
         applyStoryStep(btn.dataset?.storyStep, { userInitiated: true });
       });
       btn.addEventListener?.('keydown', (e) => {
-        if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return;
+        if (!['Home', 'End', 'ArrowRight', 'ArrowLeft'].includes(e.key)) return;
         e.preventDefault();
-        const nextIdx = e.key === 'ArrowRight'
-          ? (idx + 1) % storyTabs.length
-          : (idx - 1 + storyTabs.length) % storyTabs.length;
+        const direction = e.key === 'ArrowRight' ? 1 : -1;
+        const nextIdx = e.key === 'Home' ? 0 : e.key === 'End' ? storyTabs.length - 1
+          : (idx + direction + storyTabs.length) % storyTabs.length;
         sfx.playClick();
         applyStoryStep(storyTabs[nextIdx]?.dataset?.storyStep, { focusTab: true, userInitiated: true });
       });
@@ -3275,7 +3288,13 @@ function setupHeroAntigravityField(gsap, ScrollTrigger, cleanups, preHeroRect = 
     pointerX = -9999;
     pointerY = -9999;
   };
-  const onResize = () => { wake(); resize(null); };
+  const onResize = () => {
+    const previousSize = Math.min(width, height);
+    resize(null);
+    const ratio = Math.min(width, height) / previousSize;
+    for (const particle of particles) particle.radius *= ratio;
+    wake();
+  };
 
   hero.addEventListener?.('pointermove', onPointerMove, { passive: true });
   hero.addEventListener?.('pointerleave', onPointerLeave);
@@ -3504,7 +3523,7 @@ function setupGlobalScrollChrome(gsap, ScrollTrigger) {
   }
 }
 
-function setupHeroChoreography(gsap, isDesktop) {
+function setupHeroChoreography(gsap, isDesktop, enter) {
   const headlineWords = splitKineticWords(document.querySelector?.('.hero-headline'));
   const descEl = document.querySelector?.('.hero-description');
 
@@ -3529,6 +3548,7 @@ function setupHeroChoreography(gsap, isDesktop) {
     entrance.fromTo('.hero-visual', { y: 44, scale: 0.93, rotationX: isDesktop ? 5 : 0, transformPerspective: 1100 }, { y: 0, scale: 1, rotationX: 0, opacity: 1, duration: 0.72, clearProps: 'transform' }, '-=0.54');
   }
 
+  if (!enter) entrance.progress?.(1);
   if (hasSel('.hero-section')) {
     const heroScroll = gsap.timeline({
       scrollTrigger: {
@@ -3623,18 +3643,8 @@ function setupStoryAndClosingChoreography(gsap, ScrollTrigger, isDesktop, cleanu
 
   const railFill = document.getElementById?.('story-rail-fill');
   const pinTop = headerHeight + 18;
-  const fitsPinnedViewport = Boolean(
-    stageHeight > 0 &&
-    typeof window?.innerHeight === 'number' &&
-    window.innerHeight >= 540 &&
-    stageHeight <= (window.innerHeight - pinTop - 18)
-  );
-  const canPinStoryStage = Boolean(
-    isDesktop &&
-    pinStage &&
-    fitsPinnedViewport &&
-    typeof window?.innerWidth === 'number' && window.innerWidth > 1024
-  );
+  const fitsPinnedViewport = height => Boolean(isDesktop && pinStage && window.innerWidth > 1024
+    && window.innerHeight >= 540 && height > 0 && height <= window.innerHeight - pinTop - 18);
 
   if (typeof applyStoryStepFn === 'function') {
     const syncStoryProgress = (self) => {
@@ -3646,39 +3656,56 @@ function setupStoryAndClosingChoreography(gsap, ScrollTrigger, isDesktop, cleanu
       }
     };
 
-    const storyStageTl = gsap.timeline({
-      scrollTrigger: canPinStoryStage
-        ? {
-          trigger: '.story-stage-pin',
-          start: () => `top ${pinTop}px`,
-          end: '+=680',
-          pin: true,
-          pinSpacing: true,
-          anticipatePin: 1,
-          invalidateOnRefresh: true,
-          scrub: 0.5,
-          onUpdate: syncStoryProgress
-        }
-        : {
-          trigger: '.luxury-story',
-          start: 'top 74%',
-          end: 'bottom 32%',
-          scrub: 0.5,
-          onUpdate: syncStoryProgress
-        }
-    });
+    const createStage = canPinStoryStage => {
+      const storyStageTl = gsap.timeline({
+        scrollTrigger: canPinStoryStage
+          ? {
+            trigger: '.story-stage-pin',
+            start: () => `top ${pinTop}px`,
+            end: '+=680',
+            pin: true,
+            pinSpacing: true,
+            anticipatePin: 1,
+            invalidateOnRefresh: true,
+            scrub: 0.5,
+            onUpdate: syncStoryProgress
+          }
+          : {
+            trigger: '.luxury-story',
+            start: 'top 74%',
+            end: 'bottom 32%',
+            scrub: 0.5,
+            onUpdate: syncStoryProgress
+          }
+      });
 
-    if (railFill) {
-      storyStageTl.fromTo(railFill, { scaleY: 0.333 }, { scaleY: 1, ease: 'none' }, 0);
-    }
-    if (document.querySelector?.('.story-dossier')) {
-      storyStageTl.fromTo(
-        '.story-dossier',
-        { rotationY: isDesktop ? -3.5 : 0, rotationX: 2, y: canPinStoryStage ? 12 : 24, transformPerspective: 1100 },
-        { rotationY: isDesktop ? 3.5 : 0, rotationX: -1.8, y: canPinStoryStage ? -12 : -24, ease: 'none' },
-        0
-      );
-    }
+      if (railFill) {
+        storyStageTl.fromTo(railFill, { scaleY: 0.333 }, { scaleY: 1, ease: 'none' }, 0);
+      }
+      if (document.querySelector?.('.story-dossier')) {
+        storyStageTl.fromTo(
+          '.story-dossier',
+          { rotationY: isDesktop ? -3.5 : 0, rotationX: 2, y: canPinStoryStage ? 12 : 24, transformPerspective: 1100 },
+          { rotationY: isDesktop ? 3.5 : 0, rotationX: -1.8, y: canPinStoryStage ? -12 : -24, ease: 'none' },
+          0
+        );
+      }
+    };
+    let pinned = fitsPinnedViewport(stageHeight);
+    let stageContext = gsap.context(() => createStage(pinned));
+    const checkFit = () => {
+      const next = fitsPinnedViewport(pinStage?.offsetHeight);
+      if (pinned === next) return;
+      stageContext.revert();
+      pinned = next;
+      stageContext = gsap.context(() => createStage(pinned));
+      scheduleScrollTriggerRefresh();
+    };
+    ScrollTrigger.addEventListener?.('refresh', checkFit);
+    cleanups.push(() => {
+      ScrollTrigger.removeEventListener?.('refresh', checkFit);
+      stageContext.revert();
+    });
   } else if (isDesktop && document.querySelector?.('.story-dossier')) {
     storyParallax.fromTo('.story-dossier', { y: 26, rotationY: -4, transformPerspective: 1100 }, { y: -26, rotationY: 4, ease: 'none' }, 0);
   }
@@ -3914,9 +3941,11 @@ export function initGSAPAnimations() {
     const runResponsiveSections = (isDesktop) => {
       const metrics = preMetrics;
       preMetrics = null;
-      setupHeroChoreography(gsap, isDesktop);
-      setupStoryAndClosingChoreography(gsap, ScrollTrigger, isDesktop, cleanups, metrics);
+      const sectionCleanups = [];
+      setupHeroChoreography(gsap, isDesktop, Boolean(metrics));
+      setupStoryAndClosingChoreography(gsap, ScrollTrigger, isDesktop, sectionCleanups, metrics);
       scheduleScrollTriggerRefresh();
+      return () => sectionCleanups.forEach(fn => fn());
     };
 
     if (mm) {
@@ -3925,7 +3954,7 @@ export function initGSAPAnimations() {
       mm.add('(max-width: 768px)', () => runResponsiveSections(false));
     } else {
       const isDesktop = Boolean(window.matchMedia?.('(min-width: 769px)')?.matches);
-      runResponsiveSections(isDesktop);
+      cleanups.push(runResponsiveSections(isDesktop));
     }
 
     const onWindowLoad = () => {
@@ -3978,13 +4007,16 @@ function initApp() {
   setInterval(() => {
     if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
     pollTick++;
-    const fast = (state.adminAuthenticated && isModalVisible('admin-dashboard-modal-backdrop'))
-      || isModalVisible('order-tracker-modal-backdrop')
-      || (!state.activeOrderStopWatch && getOrders().some(o => o.status === STATUS.AWAITING && o.payment?.method === 'qris'));
-    if (fast || pollTick % 3 === 0) {
+    const dashboard = state.adminAuthenticated && isModalVisible('admin-dashboard-modal-backdrop');
+    const tracking = isModalVisible('order-tracker-modal-backdrop');
+    if (dashboard || tracking || pollTick % 6 === 0 || (pollTick % 2 === 0 && !state.activeOrderStopWatch
+      && getOrders().some(o => o.status === STATUS.AWAITING && o.payment?.method === 'qris'))) {
       syncStockAndOrders();
     }
-  }, 2000);
+    if (dashboard && state.activeAdminSection === 'payments' && pollTick % 4 === 0) {
+      adminModule?.checkWebhookStatus({ background: true });
+    }
+  }, 1000);
   let cloudTick = 0;
   const syncCloudState = ({ inventory = false, orders = false } = {}) => {
     if (inventory) syncStockAndOrders();
@@ -4009,6 +4041,7 @@ function initApp() {
       syncCloudState({ orders: cloudTick % 3 === 0 });
     }, 4000);
     window.addEventListener('focus', () => syncCloudState({ inventory: true, orders: true }));
+    window.addEventListener('online', () => syncCloudState({ inventory: true, orders: true }));
   }
 
   if (typeof window !== 'undefined' && typeof requestAnimationFrame === 'function') {

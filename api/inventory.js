@@ -92,6 +92,10 @@ export function parseInventoryInput(req) {
     if (action === 'list') {
       const status = authorizeInventoryAdmin(req);
       if (status) return { ok: false, status, body: { ok: false, code: status === 401 ? 'UNAUTHORIZED' : 'ADMIN_UNAVAILABLE' } };
+      if (query.since !== undefined) {
+        if (typeof query.since !== 'string' || !/^\d+$/.test(query.since) || !Number.isSafeInteger(Number(query.since))) invalid();
+        return { ok: true, input: { action, since: Number(query.since) } };
+      }
     }
     if (action === 'order' && (!validId(query.id) || !validCapability(query.capability))) invalid();
     return { ok: true, input: { action, ...(action === 'order' ? { id: query.id, capabilityHash: hash(query.capability) } : {}) } };

@@ -137,10 +137,20 @@ try {
   assert.equal(list.orders.length, Math.min(stock,200));
   assert.equal(list.stock.products[product], cancelled.length);
   assert.equal(list.stock.revision, stock*2);
+  const changed = new Map();
+  let since = stock;
+  while (since < list.stock.revision) {
+    const page = await request('inventory?action=list&since='+since, undefined, admin);
+    assert.ok(page.ok && page.nextRevision > since && page.orders.length <= 200);
+    for (const order of page.orders) changed.set(order.id,order.status);
+    since = page.nextRevision;
+  }
+  assert.equal(changed.size, stock);
   const state = JSON.parse(await redis('GET','atelier_inventory_v1'));
   for (const {order:o} of Object.values(state.orders)) {
     const expected = paid.some(p=>p.id===o.id) ? 'paid' : 'cancelled';
     assert.equal(o.status, expected);
+    assert.equal(changed.get(o.id), expected);
     assert.equal(o.timeline.length, 2);
     if (expected === 'paid') assert.equal(o.payment.reference, 'test-' + o.id);
   }

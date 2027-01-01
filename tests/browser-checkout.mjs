@@ -4,11 +4,19 @@ import { randomUUID } from 'node:crypto';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { readFile } from 'node:fs/promises';
 
 const require = createRequire(import.meta.url);
 const { chromium } = require('playwright-core');
 for (const key of ['KV_REST_API_URL', 'UPSTASH_REDIS_REST_URL', 'VERCEL_ENV', 'VERCEL']) delete process.env[key];
 process.env.NODE_ENV = 'development';
+if (process.argv.includes('--redis')) {
+  assert.match(process.env.INVENTORY_TEST_REDIS_URL, /^http:\/\/127\.0\.0\.1:\d+\/$/);
+  assert.ok(process.env.INVENTORY_TEST_REDIS_TOKEN);
+  process.env.KV_REST_API_URL = process.env.INVENTORY_TEST_REDIS_URL;
+  process.env.KV_REST_API_TOKEN = process.env.INVENTORY_TEST_REDIS_TOKEN;
+  process.env.NODE_ENV = 'production';
+}
 process.env.QRIS_WEBHOOK_SECRET = randomUUID();
 process.env.INVENTORY_ADMIN_TOKEN = randomUUID();
 const { handleRequest } = await import('../server.js');
@@ -93,6 +101,33 @@ async function reserveFromHero(page) {
 }
 async function verifyAdminOrders(admin) {
   const buyer = await open(1100);
+  const automatic = await reserveFromHero(buyer);
+  await admin.waitForSelector('[data-admin-row="'+automatic.invoice+'"]');
+  await admin.click('.admin-section-nav-item[data-admin-section=payments]');
+  const start = Date.now();
+  const observed = (page, selector) => page.waitForFunction(
+    ({selector, invoice}) => document.querySelector(selector)?.textContent.includes(invoice),
+    {selector,invoice:automatic.invoice}
+  ).then(() => Date.now() - start);
+  const receipt = observed(buyer,'#receipt-modal-backdrop.open #receipt-invoice');
+  const alert = observed(admin,'#admin-live-alert-banner.is-paid');
+  const log = observed(admin,'#admin-webhook-activity-list').catch(() => null);
+  const payment = {amount:automatic.totals.total, reference:'browser-'+automatic.id};
+  await post('qris-webhook',payment,process.env.QRIS_WEBHOOK_SECRET);
+  console.log('Webhook to API, buyer receipt, admin alert and log (ms)', Date.now()-start, await receipt, await alert, await log);
+  check(await log, 'admin webhook log stale');
+  await admin.click('[data-action=openOrdersFromAlert]');
+  const row = admin.locator('[data-admin-row="'+automatic.invoice+'"]');
+  await row.locator('[data-action=admin-advance-order]').waitFor();
+  check(await row.evaluate(el=>el===document.activeElement),'alert did not focus the matching order');
+  for (const width of [320, 768, 820, 1024, 1366, 360]) {
+    await admin.setViewportSize({width,height:800});
+    await audit(admin, 'orders'+width);
+    check(await admin.locator('#admin-orders-table-wrap').evaluate(el=>el.scrollWidth<=el.clientWidth+1), 'orders clipped at '+width);
+  }
+  await admin.click('[data-action=dismissAdminAlert]');
+  check(!await row.locator('.admin-badge-new').count(), 'dismissed order still marked new');
+  await buyer.click('[data-action=closeReceiptModal]');
   const manual = await reserveFromHero(buyer);
   await admin.click('[data-action=admin-confirm-payment][data-order-id="'+manual.id+'"]');
   await buyer.waitForSelector('#receipt-modal-backdrop.open');
@@ -108,7 +143,7 @@ async function verifyAdminOrders(admin) {
   await buyer.click('[data-action=restartExpiredOrder]');
   await buyer.waitForSelector('#cart-drawer.open');
   await buyer.close();
-  const endpoint = origin + '/api/inventory?action=list';
+  const endpoint = origin + '/api/inventory?action=list*';
   await admin.route(endpoint, route => route.fulfill({status:503,json:{ok:false, code:'STORAGE_UNAVAILABLE'}}));
   const warned = await admin.waitForSelector('#admin-orders-error-banner',{timeout:3500}).catch(()=>null);
   check(warned, 'missed admin sync failure');
@@ -366,6 +401,10 @@ try {
   await desktop.click('#audio-toggle-btn');
   await desktop.click('#audio-toggle-btn');
   await desktop.click('#story-tab-1');
+  await desktop.keyboard.press('End');
+  await desktop.waitForSelector('#story-tab-3:focus[aria-selected=true]');
+  await desktop.keyboard.press('Home');
+  await desktop.waitForSelector('#story-tab-1:focus[aria-selected=true]');
   const variant = desktop.locator('#story-panel-1-chips button').last();
   await variant.click();
   const selected = await variant.getAttribute('data-story-variant');
@@ -376,6 +415,17 @@ try {
   await desktop.click('#hero-showcase-btn');
   await desktop.click('#header-cart-btn');
   await desktop.keyboard.press('Escape');
+  for (const key of ['pay-channel','ritual-preset']) {
+    for (const choice of await desktop.locator('[data-'+key+']').all()) {
+      await choice.click();
+      check(await choice.getAttribute('aria-pressed')==='true', 'inactive '+key);
+    }
+  }
+  for (const summary of await desktop.locator('.ritual-faq-item summary').all()) {
+    await summary.click();
+    check(await summary.evaluate(el=>el.parentElement.open),'FAQ did not open');
+    await summary.click();
+  }
   await desktop.click('#footer-privacy-trigger');
   await desktop.waitForSelector('#privasi');
   await desktop.click('.footer-privacy-close');
@@ -384,6 +434,10 @@ try {
   check(await desktop.locator('.hero-field-canvas').isHidden(),'reduced motion');
   await desktop.emulateMedia({reducedMotion:'no-preference'});
   await desktop.waitForSelector('body.gsap-motion-active');
+  await desktop.setViewportSize({width:1366,height:1200});
+  await desktop.waitForSelector('.pin-spacer .story-stage-pin', {timeout:2000}).catch(()=>issues.add('story not pinned on a tall display'));
+  await desktop.setViewportSize({width:1366,height:500});
+  await desktop.waitForSelector('.pin-spacer .story-stage-pin', {state:'detached',timeout:2000}).catch(()=>issues.add('story clipped after resize'));
   for (const width of [1024, 820, 769, 768, 640, 390]) {
     await desktop.setViewportSize({width,height:800});
     await audit(desktop,'shop'+width);
@@ -405,10 +459,38 @@ try {
         admin.click('[data-setting=availability]')
       ]);
       check(saved.ok() && (await saved.json()).settings?.store?.hours==='09.00–17.00', 'store hours');
+      await admin.fill('#admin-storefront-whatsapp','081234567890');
+      for (const setting of ['merchantWhatsApp','shipping','shipping']) {
+        if (setting==='shipping') await admin.click('#admin-storefront-shipping-enabled');
+        const [res] = await Promise.all([
+          admin.waitForResponse(r=>r.url().endsWith('/api/settings') && r.request().method()==='POST'),
+          admin.click('[data-setting="'+setting+'"]')
+        ]);
+        const stored = (await res.json()).settings?.store;
+        if (setting==='shipping') assert.equal(stored.shippingEnabled,await admin.isChecked('#admin-storefront-shipping-enabled'));
+        else assert.equal(stored.whatsapp,'6281234567890');
+      }
     }
     if(section==='payments') {
+      await admin.setInputFiles('#admin-qris-file-input','qris/qris_dil.jpeg');
+      await admin.waitForSelector('#admin-qris-scan-status:has-text("langsung aktif")',{timeout:10000});
+      await admin.click('#admin-reset-qris-btn');
+      await admin.waitForSelector('#admin-qris-scan-status:has-text("diaktifkan kembali")');
+      await admin.fill('#admin-custom-qris-input','invalid');
+      await admin.click('#admin-apply-qris-btn');
+      await admin.waitForSelector('.app-dialog:has-text("tidak valid")');
+      await admin.keyboard.press('Escape');
+      await admin.fill('#admin-custom-qris-input',await admin.locator('#admin-custom-qris-input').evaluate(el=>el.defaultValue));
+      await admin.click('#admin-apply-qris-btn');
+      await admin.waitForSelector('#admin-qris-scan-status:has-text("berhasil diterapkan")');
       await admin.click('[data-action=checkWebhookStatus]');
       await admin.waitForSelector('#admin-webhook-activity-list:has-text("Proses server")');
+      await admin.route(origin+'/api/qris-webhook',route=>route.fulfill({status:503,json:{ok:false}}));
+      await admin.click('[data-action=checkWebhookStatus]');
+      await admin.waitForSelector('#admin-webhook-status-badge:has-text("belum diperbarui")');
+      await admin.unroute(origin+'/api/qris-webhook');
+      await admin.click('[data-action=checkWebhookStatus]');
+      await admin.waitForSelector('#admin-webhook-status-badge.done');
       const [saved] = await Promise.all([
         admin.waitForResponse(r => r.url().endsWith('/api/settings') && r.request().method()==='POST'),
         admin.click('#admin-unique-code-toggle')
@@ -416,8 +498,13 @@ try {
       check(saved.ok(), 'QR unique amount toggle');
     }
     if(section==='tools') {
+      await admin.evaluate(()=>{window.Notification.requestPermission=async()=>'denied';});
+      await admin.click('[data-action=requestNotificationPermission]');
+      await admin.waitForSelector('#toast-text:has-text("tidak diberikan")',{state:'attached'});
+      await admin.click('[data-action=testNotificationSound]');
       const [csv] = await Promise.all([admin.waitForEvent('download'),admin.click('[data-action=exportOrdersCSV]')]);
       check(csv.suggestedFilename().endsWith('.csv'),'csv');
+      assert.match(await readFile(await csv.path(),'utf8'), /Siap diambil/);
     }
   }
   await admin.click('[data-action=logoutAdminSession]');

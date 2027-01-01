@@ -44,7 +44,7 @@ import {
   adjustInventoryStock,
   formatInventoryError
 } from './core/inventory.js';
-import { inventoryAdminHeaders, onAdminLogout } from './core/auth.js';
+import { getAdminSessionVersion, inventoryAdminHeaders, onAdminLogout } from './core/auth.js';
 
 let host = null;
 let logoutHookBound = false;
@@ -97,6 +97,10 @@ export async function submitAdminLogin(event) {
 
 function handleAdminSessionExpired() {
   if (!host) return;
+  webhookRequest?.abort();
+  webhookRequest = null;
+  adminWebhookStatus = { configured: null, recentEvents: [] };
+  renderWebhookStatusBadge();
   const wasAuthenticated = host.state.adminAuthenticated;
   host.state.adminAuthenticated = false;
   adminBaselineCaptured = false;
@@ -186,7 +190,7 @@ export function openAdminDashboardModal() {
     adminOrdersSyncState = 'loading';
     setAdminOrdersError('');
     refreshAdminDashboard();
-    listInventoryOrders()
+    listInventoryOrders({ changesOnly: true })
       .then(() => {
         adminOrdersSyncState = 'ready';
         setAdminOrdersError('');
@@ -207,7 +211,8 @@ export function closeAdminDashboardModal() {
   host.overlays().close(modal);
 }
 
-export function switchAdminSection(sectionName) {
+export function switchAdminSection(sectionName, invoice) {
+  const changed = host.state.activeAdminSection !== sectionName;
   host.state.activeAdminSection = sectionName;
   document.querySelectorAll('.admin-section-nav-item').forEach((btn) => {
     const active = btn.dataset.adminSection === sectionName;
@@ -224,12 +229,20 @@ export function switchAdminSection(sectionName) {
     checkWebhookStatus().catch(() => { });
   }
   refreshAdminDashboard();
+  const body = document.querySelector?.('.admin-workspace-main > .admin-body');
+  if (changed && body) body.scrollTop = 0;
+  if (sectionName === 'orders' && invoice) {
+    const row = Array.from(document.querySelectorAll('[data-admin-row]')).find(el => el.dataset.adminRow === invoice);
+    row?.focus({ preventScroll: true });
+    row?.scrollIntoView({ block: 'center', inline: 'nearest', behavior: window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' });
+  }
 }
 
 const knownAdminOrderStates = new Map();
 const recentAlertOrderIds = new Set();
 let adminBaselineCaptured = false;
 let adminWebhookStatus = { configured: null, endpoint: '/api/qris-webhook', recentEvents: [] };
+let webhookRequest = null;
 
 function describeWebhookEvent(ev) {
   const time = ev?.at ? new Date(ev.at).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit', second: '2-digit' }) : '-';
@@ -242,7 +255,7 @@ function describeWebhookEvent(ev) {
     return `${timeStr} · Gagal 401: Header X-Webhook-Secret / Bearer di HP tidak cocok dengan QRIS_WEBHOOK_SECRET Vercel.`;
   }
   if (ev?.code === 'INVALID_REQUEST') {
-    return `${timeStr} · Gagal 400: Format isi Body bukan JSON/teks valid (pakai Tipe konten text/plain).`;
+    return `${timeStr} · Gagal 400. Periksa format pesan, ID pesanan, invoice, dan referensi transaksi.`;
   }
   if (ev?.code === 'AMOUNT_NOT_FOUND') {
     return `${timeStr} · Gagal 400. Periksa nominal dan status pembayaran di notifikasi (${escapeHTML(ev.snippet || '-')}).`;
@@ -259,9 +272,12 @@ function describeWebhookEvent(ev) {
 function renderWebhookStatusBadge() {
   const badge = document.getElementById('admin-webhook-status-badge');
   if (badge) {
-    if (adminWebhookStatus.configured === true) {
+    if (adminWebhookStatus.error) {
+      badge.className = 'status-badge-step pending';
+      badge.textContent = 'Log belum diperbarui. Periksa koneksi atau coba lagi.';
+    } else if (adminWebhookStatus.configured === true) {
       badge.className = 'status-badge-step done';
-      badge.textContent = 'Webhook aktif (QRIS_WEBHOOK_SECRET terpasang)';
+      badge.textContent = 'Kunci webhook terpasang';
     } else if (adminWebhookStatus.configured === false) {
       badge.className = 'status-badge-step pending';
       badge.textContent = 'Belum terpasang (isi QRIS_WEBHOOK_SECRET di server)';
@@ -272,8 +288,10 @@ function renderWebhookStatusBadge() {
   }
   const overviewWebhook = document.getElementById('admin-overview-webhook');
   if (overviewWebhook) {
-    if (adminWebhookStatus.configured === true) {
-      overviewWebhook.textContent = 'Webhook aktif (QRIS_WEBHOOK_SECRET terpasang)';
+    if (adminWebhookStatus.error) {
+      overviewWebhook.textContent = 'Log tidak tersedia. Coba lagi di Pembayaran.';
+    } else if (adminWebhookStatus.configured === true) {
+      overviewWebhook.textContent = 'Kunci webhook terpasang';
     } else if (adminWebhookStatus.configured === false) {
       overviewWebhook.textContent = 'Konfirmasi manual / pasang QRIS_WEBHOOK_SECRET';
     } else {
@@ -284,9 +302,10 @@ function renderWebhookStatusBadge() {
   if (logBox) {
     const events = Array.isArray(adminWebhookStatus.recentEvents) ? adminWebhookStatus.recentEvents : [];
     if (events.length === 0) {
-      logBox.innerHTML = '<strong>Log Webhook Terakhir:</strong> Belum ada kiriman POST dari HP Android/MacroDroid yang sampai ke server.';
+      logBox.textContent = adminWebhookStatus.error ? 'Log tidak tersedia.'
+        : adminWebhookStatus.configured === null ? 'Memuat log pembayaran...' : 'Belum ada notifikasi yang tercatat di log.';
     } else {
-      logBox.innerHTML = `<strong style="display:block; margin-bottom:4px; color:var(--ink-primary);">Log Webhook Terakhir (${events.length}):</strong>`
+      logBox.innerHTML = `<strong style="display:block; margin-bottom:4px; color:var(--ink-primary);">Log webhook (${Math.min(5, events.length)} terbaru)</strong>`
         + events.slice(0, 5).map((ev) => {
           const isOk = ev.status === 200 || ev.code === 'CONFIRMED';
           return `<div style="padding:2px 0; color:${isOk ? 'var(--status-success)' : 'var(--status-danger, #B91C1C)'};">${describeWebhookEvent(ev)}</div>`;
@@ -295,24 +314,38 @@ function renderWebhookStatusBadge() {
   }
 }
 
-export async function checkWebhookStatus({ manual = false } = {}) {
-  if (typeof fetch !== 'function') return adminWebhookStatus;
+export async function checkWebhookStatus({ manual = false, background = false } = {}) {
+  if (!hasInventoryAdminToken() || typeof fetch !== 'function' || (background && webhookRequest)) return adminWebhookStatus;
+  const session = getAdminSessionVersion();
+  webhookRequest?.abort();
+  const controller = new AbortController();
+  webhookRequest = controller;
+  const timeout = setTimeout(() => controller.abort(), 8000);
   try {
     const res = await fetch('/api/qris-webhook', {
       cache: 'no-store',
-      headers: hasInventoryAdminToken() ? inventoryAdminHeaders() : {}
+      signal: controller.signal,
+      headers: inventoryAdminHeaders()
     });
     if (!res.ok) throw new Error('WEBHOOK_LOG_UNAVAILABLE');
     const data = await res.json();
+    if (webhookRequest !== controller || session !== getAdminSessionVersion()) return adminWebhookStatus;
+    if (!Array.isArray(data?.recentEvents)) throw new Error('WEBHOOK_LOG_UNAVAILABLE');
     adminWebhookStatus = {
       configured: Boolean(data?.configured),
       endpoint: data?.endpoint || '/api/qris-webhook',
-      recentEvents: Array.isArray(data?.recentEvents) ? data.recentEvents : []
+      recentEvents: data.recentEvents
     };
     renderWebhookStatusBadge();
     if (manual) host.showToast('Log webhook server diperbarui.');
   } catch {
+    if (webhookRequest !== controller || session !== getAdminSessionVersion()) return adminWebhookStatus;
+    adminWebhookStatus.error = true;
+    renderWebhookStatusBadge();
     if (manual) host.showToast('Log webhook gagal dimuat. Periksa koneksi dan coba lagi.');
+  } finally {
+    clearTimeout(timeout);
+    if (webhookRequest === controller) webhookRequest = null;
   }
   return adminWebhookStatus;
 }
@@ -348,8 +381,8 @@ export function dismissAdminAlert() {
   renderAdminOrderTable();
 }
 
-export function openOrdersFromAlert() {
-  switchAdminSection('orders');
+export function openOrdersFromAlert(invoice) {
+  switchAdminSection('orders', invoice);
 }
 
 function renderAdminLiveAlert(type, order, extraCount = 0) {
@@ -369,7 +402,7 @@ function renderAdminLiveAlert(type, order, extraCount = 0) {
       <span>${escapeHTML(order.invoice)} &middot; ${escapeHTML(order.customer?.name || 'Pelanggan')} &middot; <strong>${formatIDR(order.totals?.total || 0)}</strong>${escapeHTML(suffix)}</span>
     </div>
     <div style="display:flex; gap:8px; flex-wrap:wrap;">
-      <button type="button" class="btn-primary btn-admin-sm" data-action="openOrdersFromAlert">Lihat Pesanan</button>
+      <button type="button" class="btn-primary btn-admin-sm" data-action="openOrdersFromAlert" data-invoice="${escapeHTML(order.invoice)}">Lihat Pesanan</button>
       <button type="button" class="btn-secondary btn-admin-sm" data-action="dismissAdminAlert">Tutup</button>
     </div>
   `;
@@ -408,6 +441,7 @@ function syncAdminOrderAlerts(orders) {
     freshPaidOrders.forEach((o) => recentAlertOrderIds.add(o.id));
     renderAdminLiveAlert('paid', freshPaidOrders[0], freshPaidOrders.length - 1);
     host.triggerPaymentAlert(freshPaidOrders[0]);
+    if (host.state.activeAdminSection === 'payments') checkWebhookStatus();
   } else if (freshOrders.length > 0) {
     freshOrders.forEach((o) => recentAlertOrderIds.add(o.id));
     renderAdminLiveAlert('incoming', freshOrders[0], freshOrders.length - 1);
@@ -507,7 +541,7 @@ export function refreshAdminDashboard() {
             <strong>${escapeHTML(o.invoice)} &middot; ${escapeHTML(o.customer?.name || 'Pelanggan')}</strong>
             <span>${formatIDR(o.totals?.total || 0)} &middot; ${escapeHTML(statusLabel(o.status, o))}</span>
           </div>
-          <button type="button" class="btn-secondary btn-admin-sm" data-action="switchAdminSection" data-admin-section="orders">Proses</button>
+          <button type="button" class="btn-secondary btn-admin-sm" data-action="switchAdminSection" data-admin-section="orders" data-invoice="${escapeHTML(o.invoice)}">Proses</button>
         </div>
       `).join('');
     }
@@ -551,7 +585,7 @@ export function refreshAdminDashboard() {
     } else if (adminOrdersSyncState === 'error') {
       syncStatus.textContent = 'Gagal sinkronisasi server · data lokal ditampilkan';
     } else {
-      syncStatus.textContent = 'Cek pesanan tiap 2 detik';
+      syncStatus.textContent = 'Cek pesanan tiap detik';
     }
   }
 
@@ -587,7 +621,7 @@ function renderAdminOrderTable() {
   }
 
   const desc = describeQRIS(getSettings().qris.payload || DEMO_STATIC_QRIS);
-  tbody.innerHTML = orders.map((o) => {
+  const html = orders.map((o) => {
     const itemsSummary = (o.items || []).map((i) => `${escapeHTML(i.name)} (x${i.qty})`).join(', ');
     const isAwaiting = o.status === STATUS.AWAITING;
     const isComplete = o.status === STATUS.COMPLETED || o.status === STATUS.CANCELLED || o.status === STATUS.EXPIRED;
@@ -610,7 +644,7 @@ function renderAdminOrderTable() {
     }
 
     return `
-      <tr class="admin-order-row${isNewAlert ? ' is-new' : ''}" data-admin-row="${escapeHTML(o.invoice)}">
+      <tr class="admin-order-row${isNewAlert ? ' is-new' : ''}" data-admin-row="${escapeHTML(o.invoice)}" tabindex="-1">
         <td data-label="No. Invoice">
           <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
             <strong style="font-family: var(--font-mono);">${escapeHTML(o.invoice)}</strong>
@@ -618,7 +652,7 @@ function renderAdminOrderTable() {
           </div>
         </td>
         <td data-label="Waktu" style="white-space: nowrap; font-size: 0.78rem;">${formatDateTime(o.createdAt)}</td>
-        <td data-label="Pemesan"><strong>${escapeHTML(o.customer?.name || 'Pelanggan')}</strong><br><span style="font-size:0.75rem; color:var(--ink-secondary);">${escapeHTML(o.customer?.phone || '-')}</span></td>
+        <td data-label="Pemesan"><div><strong>${escapeHTML(o.customer?.name || 'Pelanggan')}</strong><br><span style="font-size:0.75rem; color:var(--ink-secondary);">${escapeHTML(o.customer?.phone || '-')}</span></div></td>
         <td data-label="Item Pesanan" class="admin-orders-items">${itemsSummary}</td>
         <td data-label="Metode" style="font-size: 0.78rem;">${escapeHTML(host.paymentMethodLabel(o, desc))}</td>
         <td data-label="Total Tagihan" style="font-weight: 700; font-family: var(--font-mono); color: var(--brand-forest); font-variant-numeric: tabular-nums;">${formatIDR(o.totals?.total || 0)}</td>
@@ -627,6 +661,16 @@ function renderAdminOrderTable() {
       </tr>
     `;
   }).join('');
+  if (tbody._orderMarkup === html && tbody.innerHTML) return;
+  const active = document.activeElement;
+  const invoice = active?.closest?.('[data-admin-row]')?.dataset?.adminRow;
+  tbody.innerHTML = html;
+  tbody._orderMarkup = html;
+  if (invoice) {
+    const row = Array.from(tbody.rows || []).find(el => el.dataset.adminRow === invoice);
+    const button = Array.from(row?.querySelectorAll('button') || []).find(el => el.dataset.action === active.dataset.action);
+    (button || row)?.focus({ preventScroll: true });
+  }
 }
 
 export async function adminConfirmPayment(orderId) {
@@ -1044,14 +1088,14 @@ export function renderAdminPaymentsSection({ force = false } = {}) {
       <section class="admin-settings-card">
         <h4 style="margin-bottom:4px;">${escapeHTML(desc.merchantName || settings.store.name)}</h4>
         <div style="font-family:var(--font-mono); font-size:0.78rem; color:var(--ink-secondary); margin:6px 0 14px; line-height:1.6;">
-          NMID: <strong>${escapeHTML(desc.nmid || 'ID1026533086801')}</strong><br>
-          Kota: <strong>${escapeHTML(desc.city || 'JAKARTA BARAT')}</strong><br>
-          Acquirer: <strong>${escapeHTML(desc.acquirer || 'QRIS NASIONAL')}</strong><br>
+          NMID: <strong>${escapeHTML(desc.nmid || 'Tidak tercantum')}</strong><br>
+          Kota: <strong>${escapeHTML(desc.city || 'Tidak tercantum')}</strong><br>
+          Acquirer: <strong>${escapeHTML(desc.acquirer || 'Tidak tercantum')}</strong><br>
           Status Checksum: <span style="color:${val.ok ? 'var(--status-success)' : 'var(--status-danger)'}; font-weight:700;">${val.ok ? 'Valid (CRC OK)' : 'Rusak'}</span>
         </div>
         <div style="background:#ffffff; padding:12px; border-radius:8px; display:inline-block; border:1px solid var(--border-hairline); box-shadow:0 2px 8px rgba(0,0,0,0.06); text-align:center;">
           ${renderQRCodeSVG(activePayload, { label: 'Preview QRIS Toko', size: 180 })}
-          <span style="display:block; font-size:0.75rem; color:var(--ink-secondary); margin-top:8px;">Kode QRIS Toko Siap Digunakan</span>
+          <span style="display:block; font-size:0.75rem; color:var(--ink-secondary); margin-top:8px;">${activePayload === DEMO_STATIC_QRIS ? 'QRIS bawaan. Periksa nama penerima sebelum menerima pembayaran.' : 'Pratinjau QRIS toko'}</span>
         </div>
         <div style="margin-top:12px; font-size:0.78rem; color:var(--brand-forest); background:rgba(46,69,50,0.08); padding:8px 12px; border-radius:6px; line-height:1.4;">
           <strong>QRIS dinamis aktif:</strong> Nominal tagihan disertakan dalam kode QRIS saat checkout.
@@ -1080,7 +1124,7 @@ export function renderAdminPaymentsSection({ force = false } = {}) {
         <div id="admin-qris-scan-status" role="status" style="display:none; padding:8px 12px; border-radius:6px; font-size:0.8rem; margin-bottom:12px;"></div>
 
         <div style="border-top:1px dashed var(--border-hairline); padding-top:12px; margin-top:8px;">
-          <h4 style="font-size:0.88rem;">2. Atau Tempel String EMVCo QRIS Manual</h4>
+          <h4 style="font-size:0.88rem;"><label for="admin-custom-qris-input">2. Tempel kode EMVCo QRIS</label></h4>
           <p style="font-size:0.78rem; color:var(--ink-secondary); margin-bottom:6px;">Jika Anda memiliki salinan teks string QRIS (diawali <code>000201...</code>):</p>
           <textarea id="admin-custom-qris-input" class="config-textarea" rows="3" placeholder="000201010211...">${escapeHTML(activePayload)}</textarea>
           <div style="display:flex; gap:8px; margin-top:10px; flex-wrap:wrap;">
@@ -1376,7 +1420,7 @@ export function exportOrdersCSV() {
     csv += [
       escapeCsv(o.invoice),
       escapeCsv(formatDateTime(o.createdAt)),
-      escapeCsv(statusLabel(o.status)),
+      escapeCsv(statusLabel(o.status, o)),
       escapeCsv(o.customer.name || 'Pelanggan Umum'),
       escapeCsv(o.customer.phone || '-'),
       escapeCsv(o.shipping?.name || 'Ambil di Toko'),

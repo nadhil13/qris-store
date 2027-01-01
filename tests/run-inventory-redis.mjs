@@ -66,8 +66,13 @@ try {
   const info = await redisCommand(port, ['INFO', 'server']);
   console.log(`Real Redis ${info.match(/^redis_version:(.+)$/m)?.[1].trim() || 'unknown'}; isolated loopback runtime, persistence disabled.`);
   bridge = await startRedisRestBridge(port);
+  if (process.argv[2] === '--browser') {
+    const { DEMO_STATIC_QRIS } = await import('../scripts/core/store.js');
+    await redisCommand(port, ['SET', 'atelier_settings', JSON.stringify({payload: DEMO_STATIC_QRIS}), 'NX']);
+  }
   const args = process.argv[2] === '--checkout'
     ? ['tests/helpers/checkout-burst.mjs', process.argv[3] || '100', process.argv[4] || 'warm']
+    : process.argv[2] === '--browser' ? ['tests/browser-checkout.mjs','--redis']
     : ['--test', 'tests/inventory-api.test.mjs'];
   const child = launch(process.execPath, args, {
     stdio: 'inherit',

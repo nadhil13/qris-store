@@ -73,6 +73,7 @@ export function createLocalInventoryEngine({ getSettings = getInMemorySettings, 
   }
 
   function transition(order, status, now, note = '') {
+    state.orders[order.id].changedRevision = state.revision + 1;
     const updatedAt = Math.max(now, Number(order.updatedAt || 0) + 1);
     order.status = status;
     order.updatedAt = updatedAt;
@@ -114,6 +115,14 @@ export function createLocalInventoryEngine({ getSettings = getInMemorySettings, 
       return { ok: true, stock: snapshot(now), reclaimPending };
     }
     if (input.action === 'list') {
+      if (input.since != null && input.since <= state.revision) {
+        const changed = Object.values(state.orders)
+          .filter(entry => entry.changedRevision > input.since)
+          .sort((a, b) => a.changedRevision - b.changedRevision);
+        const orders = changed.slice(0, 200).map(entry => clone(entry.order));
+        const nextRevision = changed.length > 200 ? changed[199].changedRevision : state.revision;
+        return { ok: true, orders, nextRevision, stock: snapshot(now), reclaimPending };
+      }
       const orders = Object.values(state.orders)
         .sort((a, b) => b.sequence - a.sequence)
         .slice(0, 200)
@@ -279,6 +288,7 @@ export function createLocalInventoryEngine({ getSettings = getInMemorySettings, 
         capabilityHash: input.capabilityHash,
         fingerprint: input.fingerprint,
         sequence: state.sequence,
+        changedRevision: state.revision + 1,
         quantities
       };
       state.holds[input.id] = { expiresAt: order.expiresAt, quantities };

@@ -1,3 +1,4 @@
+import { beginLoading } from './loading.js';
 import { computeTotals } from './cart.js';
 import { inventoryAdminHeaders, onAdminLogout, rejectUnauthorized, getAdminSessionVersion } from './auth.js';
 
@@ -206,6 +207,7 @@ function mountEditor(section) {
   }
   async function sync(next) {
     const session = getAdminSessionVersion();
+    const finish = beginLoading(status, form.hidden ? 'form' : 'line');
     reload.disabled = form.inert = true;
     status.textContent = next ? 'Menyimpan perubahan…' : 'Memuat promo dan tarif…';
     try {
@@ -232,6 +234,7 @@ function mountEditor(section) {
           : 'Toko belum bisa memproses pengaturan. Coba lagi.';
       context.showToast(status.textContent);
     } finally {
+      finish();
       reload.disabled = form.inert = false;
     }
   }

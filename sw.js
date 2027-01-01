@@ -1,4 +1,4 @@
-const CACHE_NAME = 'atelier-nusantara-cache-v37';
+const CACHE_NAME = 'atelier-nusantara-cache-v38';
 const ASSETS_TO_CACHE = [
   './',
   './index.html',
@@ -11,6 +11,7 @@ const ASSETS_TO_CACHE = [
   './scripts/core/buyer.js',
   './scripts/core/intelligence.js',
   './scripts/core/live.js',
+  './scripts/core/loading.js',
   './scripts/core/operations.js',
   './scripts/core/sales-report.js',
   './scripts/bootstrap.min.js',

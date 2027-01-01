@@ -1,3 +1,4 @@
+import { beginLoading } from './loading.js';
 import { addLine, lineKey, isPurchasable } from './cart.js';
 import { formatIDR, formatDateTime, escapeHTML as esc } from './format.js';
 import { STATUS, isPaidStatus, statusLabel, fulfillmentKind } from './orders.js';
@@ -152,6 +153,12 @@ function cartAccount(host) {
       </div>`;
   }
   async function request(action, token, payload = {}) {
+    const finish = beginLoading(byId('sync-status'));
+    try {
+      return await send(action, token, payload);
+    } finally { finish(); }
+  }
+  async function send(action, token, payload) {
     const res = await fetch('/api/cart-sync', {
       method: 'POST', cache: 'no-store', redirect: 'error', signal: AbortSignal.timeout(8000),
       headers: { 'Content-Type': 'application/json', ...(token && { Authorization: 'Bearer ' + token }) },
@@ -272,7 +279,95 @@ function cartAccount(host) {
   return { run, markup };
 }
 
+const flights = new Set();
+
+function captureProduct(button) {
+  const card = button.closest('.product-card, .cart-item');
+  const photo = card ? card.querySelector('img')
+    : byId(button.matches('.btn-add-variant') ? 'qv-img' : 'hero-showcase-img');
+  const photoBox = photo?.getBoundingClientRect();
+  const visible = photoBox?.width && photoBox.top + photoBox.height / 2 > 0
+    && photoBox.top + photoBox.height / 2 < innerHeight;
+  return {
+    photo,
+    start: visible ? photoBox : button.getBoundingClientRect(),
+    inDrawer: Boolean(button.closest('#cart-drawer'))
+  };
+}
+
+function productThumbnail(photo) {
+  if (!photo?.complete || !photo.naturalWidth || !photo.naturalHeight) return null;
+  // Snapshot the decoded image before the catalogue is rebuilt, without loading a second URL.
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = 144;
+  const context = canvas.getContext('2d');
+  if (!context) return null;
+  const { naturalWidth: w, naturalHeight: h } = photo;
+  const size = Math.min(w, h);
+  try {
+    context.drawImage(photo, (w - size) / 2, (h - size) / 2, size, size, 0, 0, 144, 144);
+    return canvas;
+  } catch { return null; }
+}
+
+function flyToCart({ photo, start, inDrawer }, quantity) {
+  if (!Element.prototype.animate || reducedMotion() || document.hidden) return;
+  const mobile = byId('mob-nav-cart');
+  const target = inDrawer ? byId('drawer-count') : mobile?.offsetWidth ? mobile : byId('header-cart-btn');
+  const icon = target?.querySelector('svg') || target;
+  const end = icon?.getBoundingClientRect();
+  if (!end?.width || !start.width) return;
+
+  const image = productThumbnail(photo);
+  const token = document.createElement('span');
+  token.className = 'buyer-flight';
+  token.setAttribute('aria-hidden', 'true');
+  if (image) token.append(image);
+  const count = document.createElement('span');
+  count.textContent = '+' + quantity;
+  token.append(count);
+  const x = start.x + start.width / 2;
+  const y = start.y + start.height / 2;
+  const dx = end.x + end.width / 2 - x;
+  const dy = end.y + end.height / 2 - y;
+  const distance = Math.hypot(dx, dy);
+  const lift = Math.min(108, distance * .24, Math.max(0, y - 40));
+  const frames = Array.from({ length: 17 }, (_, i) => {
+    const t = i / 16;
+    const arc = 4 * t * (1 - t);
+    const left = x + dx * t + Math.min(52, distance * .12) * arc * (x < innerWidth / 2 ? 1 : -1);
+    const top = y + dy * t - lift * arc;
+    const scale = .76 + .46 * arc - .53 * t;
+    return {
+      transform: `translate3d(${left}px, ${top}px, 0) translate(-50%, -50%) scale(${scale})`,
+      opacity: Math.min(1, (1 - t) * 7)
+    };
+  });
+  while (flights.size >= 3) {
+    const oldest = flights.values().next().value;
+    flights.delete(oldest);
+    oldest.cancel();
+  }
+  document.body.append(token);
+  const flight = token.animate(frames, {
+    duration: Math.min(580, 350 + distance * .26), easing: 'cubic-bezier(.25,.05,.32,1)'
+  });
+  flights.add(flight);
+  const clear = () => { flights.delete(flight); token.remove(); };
+  flight.oncancel = clear;
+  flight.onfinish = () => {
+    clear();
+    if (!reducedMotion() && icon.isConnected) {
+      icon.animate([{transform:'scale(1)'},{transform:'scale(1.17)'},{transform:'scale(1)'}], {duration:180});
+    }
+  };
+}
+
 function bindFeedback(host) {
+  const cancelFlights = () => { for (const flight of flights) flight.cancel(); };
+  window.addEventListener('pagehide', cancelFlights);
+  window.addEventListener('resize', cancelFlights);
+  matchMedia('(prefers-reduced-motion: reduce)').addEventListener?.('change', cancelFlights);
   let start;
   document.addEventListener('touchstart', event => {
     start = null;
@@ -298,7 +393,7 @@ function bindFeedback(host) {
   let origin;
   document.addEventListener('click', e => {
     const target = e.target.closest('.btn-add-variant, [data-action="add-to-cart"], [data-action="update-qty"]');
-    origin = target?.getBoundingClientRect();
+    origin = target && !reducedMotion() ? captureProduct(target) : null;
     setTimeout(() => { origin = null; }, 0);
   }, true);
   let count = host.state.cart.reduce((n, line) => n + line.qty, 0);
@@ -308,16 +403,7 @@ function bindFeedback(host) {
     count = host.state.cart.reduce((n, line) => n + line.qty, 0);
     if (change.remote || !origin || count <= before || reducedMotion()) return;
     navigator.vibrate?.(15);
-    if (!Element.prototype.animate) return;
-    const target = (byId('header-cart-btn').offsetWidth ? byId('header-cart-btn') : byId('mob-nav-cart')).getBoundingClientRect();
-    const tick = document.createElement('span');
-    tick.className = 'buyer-flight';
-    tick.textContent = '+' + (count - before);
-    tick.setAttribute('aria-hidden', 'true');
-    document.body.append(tick);
-    const position = box => `translate(${box.x + box.width / 2}px, ${box.y + box.height / 2}px)`;
-    tick.animate([{ transform: position(origin) }, { transform: position(target) + ' scale(.55)' }],
-      { duration: 430, easing: 'cubic-bezier(.33,.05,.22,1)' }).finished.finally(() => tick.remove());
+    flyToCart(origin, count - before);
   });
 }
 
@@ -404,12 +490,6 @@ export function initBuyer(host) {
         button.setAttribute('aria-label', 'Favorit untuk ' + img.alt);
         button.innerHTML = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 21 3.4 12C-2 5 7-1 12 6 17-1 26 5 20.6 12Z"/></svg>';
         media.append(button);
-        if (!img.complete) {
-          media.classList.add('buyer-loading');
-          const done = () => media.classList.remove('buyer-loading');
-          img.addEventListener('load', done, { once: true });
-          img.addEventListener('error', done, { once: true });
-        }
       }
       button.setAttribute('aria-pressed', String(ids.includes(id)));
       button.title = ids.includes(id) ? 'Hapus dari favorit' : 'Simpan ke favorit';

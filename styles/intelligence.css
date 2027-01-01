@@ -21,7 +21,6 @@
 #admin-section-operations .admin-section-heading h3 {margin:0}
 @media(prefers-reduced-motion:no-preference) {
   #admin-operations #ops-panel,.intel-orders details[open] .ops-ledger {animation:admin-section-enter 210ms var(--ease-spring)}
-  .intel-orders[aria-busy=true]:empty,#admin-operations>p[role=status]:only-child {animation:buyer-loading .8s ease-in-out alternate 4}
 }
 .ops-line,.ops-tools {justify-content:space-between}
 .ops-line label {max-width:190px}
@@ -39,7 +38,6 @@
 .intel-orders details[open] summary::after {content:'−'}
 .intel-orders small {margin-top:4px}
 .intel-orders ul {padding-left:1.2rem}
-.intel-orders[aria-busy=true]:empty,#admin-operations>p[role=status]:only-child {min-height:125px;background:repeating-linear-gradient(transparent 0 15px,var(--bg-card-muted) 15px 42px)}
 @media(max-width:720px){
   .intel-orders summary {grid-template-columns:1fr auto}
   :is(#payment-history,#admin-operations) :is(input,select) {font-size:16px}

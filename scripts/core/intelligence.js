@@ -1,3 +1,4 @@
+import { beginLoading } from './loading.js';
 import { inventoryAdminHeaders, getAdminSessionVersion, onAdminLogout, rejectUnauthorized } from './auth.js';
 import { orderAccess } from './inventory.js';
 import { formatIDR, escapeHTML as esc } from './format.js';
@@ -38,6 +39,7 @@ function showGateway(order) {
     const holder=document.createElement('span');
     holder.textContent='Menyiapkan tautan Midtrans…';
     box.replaceChildren(holder);
+    const finish = beginLoading(holder, 'gateway');
     try {
       const {url}=await request('gateway',{action:'start',...orderAccess(order.id)},false);
       if (!/^https:\/\/app\.(sandbox\.)?midtrans\.com\//.test(url)) throw Error();
@@ -54,7 +56,7 @@ function showGateway(order) {
       button.textContent='Tautan gagal dimuat. Coba lagi';
       button.onclick=load;
       holder.replaceWith(button);
-    }
+    } finally { finish(); }
   };
   load();
 }
@@ -97,13 +99,13 @@ function initIntelligence({state,showDialog,showToast}) {
   const status=root.querySelector('[role=status]');
   const list=root.querySelector('.intel-orders');
   const review=root.querySelector('.intel-review');
-  let page=1,serial=0,filters='',timer;
+  let page=1,serial=0,filters='',timer,finish;
   async function load(silent=false) {
     if (section.hidden || !state.adminAuthenticated || state.adminRole==='cashier') return;
     const current=++serial;
     if (!silent) {
       status.textContent='Memuat riwayat…';
-      list.setAttribute('aria-busy','true');
+      finish=beginLoading(list,list.childElementCount ? 'line' : 'rows');
     }
     try {
       const data=await request('history?monitor=1&page='+page+'&'+filters);
@@ -126,7 +128,7 @@ function initIntelligence({state,showDialog,showToast}) {
       root.querySelector('.ops-tools span').textContent=page+' / '+pages;
     } catch {
       if (serial===current) status.textContent='Gagal memuat riwayat. Tekan Terapkan untuk mencoba lagi.';
-    } finally { if (serial===current) list.removeAttribute('aria-busy'); }
+    } finally { if (serial===current) finish?.(); }
   }
   refresh=()=>{clearTimeout(timer);timer=setTimeout(()=>load(true),200);};
   form.onsubmit=e=>{ e.preventDefault();page=1;filters=new URLSearchParams(new FormData(form)).toString();load(); };
@@ -143,7 +145,7 @@ function initIntelligence({state,showDialog,showToast}) {
     } catch { showToast('Catatan gagal disimpan. Periksa panjang catatan (maksimal 300 karakter).'); }
   });
   new MutationObserver(()=>{if (!section.hidden) load();}).observe(section,{attributes:true,attributeFilter:['hidden']});
-  onAdminLogout(()=>{serial++;page=1;filters='';form.reset();list.replaceChildren();review.replaceChildren();status.textContent='';});
+  onAdminLogout(()=>{finish?.();serial++;page=1;filters='';form.reset();list.replaceChildren();review.replaceChildren();status.textContent='';});
 }
 
 export { initIntelligence, refreshHistory, markDisplay, markSeen, showGateway, timeline };

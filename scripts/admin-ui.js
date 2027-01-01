@@ -1,3 +1,4 @@
+import { beginLoading } from './core/loading.js';
 import {
   normalizeCategorySlug,
   getAllCategories,
@@ -80,6 +81,7 @@ export async function submitAdminLogin(event) {
   const password = (passwordEl && passwordEl.value || '').trim();
 
   if (passwordEl) passwordEl.value = '';
+  const finish = beginLoading(document.getElementById('admin-login-form'));
   setInventoryAdminToken(password);
   try {
     await listInventoryOrders();
@@ -89,7 +91,7 @@ export async function submitAdminLogin(event) {
     if (errorEl) { errorEl.textContent = error.message; errorEl.style.display = 'block'; }
     host.showToast('Akses backend belum terverifikasi. Periksa token dan koneksi.');
     return;
-  }
+  } finally { finish(); }
   if (errorEl) errorEl.style.display = 'none';
   host.state.adminAuthenticated = true;
   host.state.adminRole = password.startsWith('kasir_') ? 'cashier' : 'owner';
@@ -327,6 +329,9 @@ export async function checkWebhookStatus({ manual = false, background = false } 
   webhookRequest?.abort();
   const controller = new AbortController();
   webhookRequest = controller;
+  const finish = !background || adminWebhookStatus.configured === null
+    ? beginLoading(document.getElementById('admin-webhook-activity-list'), adminWebhookStatus.recentEvents?.length ? 'line' : 'rows')
+    : null;
   const timeout = setTimeout(() => controller.abort(), 8000);
   try {
     const res = await fetch('/api/qris-webhook', {
@@ -352,6 +357,7 @@ export async function checkWebhookStatus({ manual = false, background = false } 
     if (manual) host.showToast('Log webhook gagal dimuat. Periksa koneksi dan coba lagi.');
   } finally {
     clearTimeout(timeout);
+    finish?.();
     if (webhookRequest === controller) webhookRequest = null;
   }
   return adminWebhookStatus;

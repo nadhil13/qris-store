@@ -397,7 +397,55 @@ async function checkout(page) {
   check(download.suggestedFilename().endsWith('.png'),'QR download');
   return order;
 }
+async function verifyLoadingAndFlight() {
+  const page = await open(390);
+  let release;
+  const gate = new Promise(resolve => { release = resolve; });
+  await page.route('https://images.unsplash.com/**', async route => {
+    await gate;
+    await route.fulfill({ path: 'assets/notification-icon.svg', contentType: 'image/svg+xml' });
+  });
+  await page.route(origin+'/api/settings',async route => {
+    await gate;
+    await route.continue();
+  });
+  await page.reload({waitUntil:'domcontentloaded'});
+  await page.waitForSelector('#results-count[data-skeleton="count"]');
+  await page.waitForSelector('.showcase-img-wrap.photo-loading');
+  const height = await page.locator('.showcase-img-wrap').evaluate(el=>el.offsetHeight);
+  release();
+  await page.waitForSelector('#results-count:not([aria-busy])');
+  await page.waitForFunction(()=>document.getElementById('hero-showcase-img').naturalWidth>0);
+  assert.equal(await page.locator('.showcase-img-wrap').evaluate(el=>el.offsetHeight), height);
+  assert.equal(await page.locator('.showcase-img-wrap.photo-loading').count(),0);
+  const checkFlight = async (trigger, target) => {
+    await page.click(trigger);
+    await page.waitForSelector('.buyer-flight canvas');
+    const landing = await page.evaluate(target=>{
+      const token=document.querySelector('.buyer-flight');
+      const frames=token.getAnimations()[0].effect.getKeyframes();
+      const xy=frames.at(-1).transform.match(/translate3d\(([^p]+)px, ([^p]+)px/);
+      const end=document.querySelector(target).getBoundingClientRect();
+      return [Number(xy[1])-end.x-end.width/2,Number(xy[2])-end.y-end.height/2];
+    },target);
+    assert.ok(landing.every(v=>Math.abs(v)<4),JSON.stringify(landing));
+    await page.waitForSelector('.buyer-flight',{state:'detached'});
+  };
+  await checkFlight('#hero-showcase-btn','#mob-nav-cart svg');
+  await page.locator('.card-title-btn').first().click();
+  await page.waitForFunction(()=>document.getElementById('qv-img').complete);
+  await checkFlight('[data-action=addQuickViewToCart]','#mob-nav-cart svg');
+  await page.setViewportSize({width:1366,height:820});
+  await page.waitForFunction(()=>document.getElementById('hero-showcase-img').complete);
+  await checkFlight('#hero-showcase-btn','#header-cart-btn svg');
+  await page.emulateMedia({reducedMotion:'reduce'});
+  await page.click('#hero-showcase-btn');
+  assert.equal(await page.locator('.buyer-flight').count(),0);
+  await page.close();
+  console.log('Photo loading, mobile and desktop cart flights, cleanup and reduced motion checked');
+}
 try {
+  await verifyLoadingAndFlight();
   const page = await open(320);
   await audit(page,'shop');
   check(await page.locator('.hero-grid').evaluate(el=>el.scrollWidth <= el.clientWidth),'hero grid overflow');
@@ -506,7 +554,20 @@ try {
   await admin.fill('#admin-login-password',process.env.INVENTORY_ADMIN_TOKEN);
   await admin.click('#admin-login-form [type=submit]');
   for (const section of ['overview','orders','intelligence','operations','catalog','storefront','payments','tools']) {
+    const delayed = {
+      intelligence: ['/api/history?*','.intel-orders[data-skeleton=rows]'],
+      operations: ['/api/operations','#admin-operations [data-skeleton=report]']
+    }[section];
+    let resume;
+    if (delayed) {
+      const gate = new Promise(resolve=>{resume=resolve;});
+      await admin.route(origin+delayed[0], async route=>{await gate;await route.continue();},{times:1});
+    }
     await admin.click('.admin-section-nav-item[data-admin-section='+section+']');
+    if (delayed) {
+      try { await admin.waitForSelector(delayed[1]); } finally { resume(); }
+      await admin.waitForSelector(delayed[1],{state:'detached'});
+    }
     if (section==='intelligence') {
       await admin.waitForSelector('.intel-orders summary');
       const row=admin.locator('.intel-orders details').filter({hasText:'browser-inv_'}).first();

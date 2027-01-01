@@ -6,6 +6,7 @@ import {
 } from './core/catalog.js';
 import { createModalManager, createDialogService, bindTabs } from './core/dialogs.js';
 
+import { beginLoading, watchProductPhotos } from './core/loading.js';
 import { initBuyer } from './core/buyer.js';
 import { initOffers, availableVouchers, estimateShipping, discountedTotals, refreshOffers } from './core/offers.js';
 import { initOperations } from './core/operations.js';
@@ -2135,6 +2136,7 @@ const trackerOffline = 'Status terakhir tersimpan di browser. Periksa koneksi la
 async function checkTrackedOrder(id) {
   const message = document.getElementById('tracker-action-status');
   if (!message || !isInventoryOrder(getOrder(id))) return;
+  const finish = beginLoading(message);
   message.textContent = 'Memeriksa status…';
   try {
     const order = await refreshInventoryOrder(id);
@@ -2143,7 +2145,7 @@ async function checkTrackedOrder(id) {
     message.textContent = isOpenStatus(order.status) ? 'Status diperbarui otomatis selama halaman ini terbuka.' : '';
   } catch {
     if (state.activeTrackerOrderId === id) message.textContent = trackerOffline;
-  }
+  } finally { finish(); }
 }
 
 export async function openOrderTrackerModal(id = null, {fromDock = false, offline = false} = {}) {
@@ -2341,7 +2343,7 @@ export async function ensureAdminUI() {
     const basePath = metaUrl.split("?")[0];
     const query = metaUrl.includes("?") ? `?${metaUrl.split("?")[1]}` : "";
     const target = basePath.endsWith(".min.js")
-      ? "./admin-ui.min.js?v=20270101-v37"
+      ? "./admin-ui.min.js?v=20270101-v38"
       : `./admin-ui.js${query}`;
     adminModulePromise = import(target).then((mod) => {
       adminModule = mod;
@@ -2454,17 +2456,7 @@ export function focusMobileSearch() {
 export function initEventBindings() {
   if (initEventBindings._bound) return;
   initEventBindings._bound = true;
-  const handlePhoto = (img, failed) => {
-    const frame = img?.parentElement;
-    if (frame?.matches?.('.showcase-img-wrap, .story-photo-wrap, .quick-view-media, .card-media, .cart-item-thumb')) {
-      frame.classList.toggle('photo-unavailable', failed);
-    }
-  };
-  document.addEventListener('error', event => handlePhoto(event.target, true), true);
-  document.addEventListener('load', event => handlePhoto(event.target, false), true);
-  for (const img of Array.from(document.images || [])) {
-    if (img.complete && !img.naturalWidth) handlePhoto(img, true);
-  }
+  watchProductPhotos(document);
   document.getElementById('tracker-order-select')?.addEventListener?.('change', event => {
     openOrderTrackerModal(event.target.value);
   });
@@ -4043,7 +4035,7 @@ function initApp() {
     }
   };
   if (interactive) initLive(state,syncStockAndOrders,refreshHistory);
-  syncStockAndOrders();
+  const firstStock = syncStockAndOrders();
   setInterval(() => {
     if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
     pollTick++;
@@ -4061,10 +4053,11 @@ function initApp() {
   let cloudTick = 0;
   const syncCloudState = ({ inventory = false, orders = false } = {}) => {
     if (inventory) syncStockAndOrders();
-    syncSettingsWithCloud().catch(() => { });
+    const settingsSync = syncSettingsWithCloud().catch(() => { });
     if (orders && state.adminRole !== 'cashier' && hasInventoryAdminToken()) {
       syncOrdersWithCloud().catch(() => { });
     }
+    return settingsSync;
   };
 
   if (typeof document !== 'undefined') {
@@ -4074,7 +4067,11 @@ function initApp() {
   }
 
   // Initial sync and foreground settings sync; legacy orders sync on startup/focus/12s when admin is active
-  syncCloudState({ orders: true });
+  const firstSettings = syncCloudState({ orders: true });
+  if (interactive) {
+    const finish = beginLoading(document.getElementById('results-count'), 'count');
+    Promise.allSettled([firstSettings, firstStock]).then(finish);
+  }
   if (typeof window !== 'undefined') {
     setInterval(() => {
       if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;

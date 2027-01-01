@@ -1,3 +1,4 @@
+import { beginLoading } from './loading.js';
 import { inventoryAdminHeaders, getAdminSessionVersion, onAdminLogout, rejectUnauthorized } from './auth.js';
 import { formatIDR as money, formatDateTime, escapeHTML as esc } from './format.js';
 import { getProducts, saveAdminOrder, setInventoryStock, getServerNow, subscribe, getAdminOrders } from './store.js';
@@ -202,6 +203,7 @@ export function initOperations({ state, showToast, showDialog }) {
     const session = getAdminSessionVersion();
     busy = true;
     root.innerHTML = '<p role="status">Memuat data toko…</p>';
+    const finish = beginLoading(root.firstElementChild, 'report');
     try {
       const profile = await request('operations', null, session);
       if (profile.role === 'owner') orders = await history(session);
@@ -211,6 +213,7 @@ export function initOperations({ state, showToast, showDialog }) {
     } catch (error) {
       if (session === getAdminSessionVersion()) root.innerHTML = `<p role="alert">Gagal memuat data toko. ${esc(error.message)}</p><button type="button" data-sync>Coba lagi</button>`;
     } finally {
+      finish();
       if (session === getAdminSessionVersion()) busy = false;
     }
   }
@@ -267,11 +270,13 @@ export function initOperations({ state, showToast, showDialog }) {
     const session = getAdminSessionVersion();
     busy = true;
     root.setAttribute('aria-busy', 'true');
+    const finish = beginLoading(root.querySelector('#ops-message'));
     message('Memproses…');
     try { await fn(session); }
     catch (error) {
       if (session === getAdminSessionVersion()) message(error.message || 'Permintaan gagal. Periksa koneksi.');
     } finally {
+      finish();
       if (session === getAdminSessionVersion()) {
         busy = false;
         root.removeAttribute('aria-busy');
